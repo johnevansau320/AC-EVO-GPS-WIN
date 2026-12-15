@@ -239,8 +239,27 @@ public sealed partial class MainWindow
             unitButtons.Add((rb, id)); sp.Children.Add(rb);
         }
         if (!unitButtons.Any(b => b.Item1.IsChecked == true)) unitButtons[0].Item1.IsChecked = true;
+
+        sp.Children.Add(H("Developer tools"));
+        var dev = new CheckBox { Content = new TextBlock { Text = "Developer tools (record drives, calibration points from the map's right-click menu)", TextWrapping = TextWrapping.Wrap }, IsChecked = cfg.DeveloperTools, Foreground = Brushes.White };
+        sp.Children.Add(dev);
+        var devPanel = new StackPanel { Margin = new Thickness(24, 6, 0, 0) };
+        var recBtn = Ui.Button(recorder.Recording ? "Stop recording" : "Record drive", double.NaN, 32); recBtn.Padding = new Thickness(12, 0, 12, 0); recBtn.HorizontalAlignment = HorizontalAlignment.Left;
+        recBtn.Click += (_, _) => { ToggleRecording(); recBtn.Content = recorder.Recording ? "Stop recording" : "Record drive"; };
+        devPanel.Children.Add(recBtn);
+        var traces = new CheckBox { Content = "Show driven traces on the map", IsChecked = cfg.ShowTraces, Foreground = Brushes.White, Margin = new Thickness(0, 8, 0, 0) };
+        devPanel.Children.Add(traces);
+        devPanel.Children.Add(new TextBlock { Text = CalibrationText(), Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
+        devPanel.Visibility = dev.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        dev.Click += (_, _) => devPanel.Visibility = dev.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        sp.Children.Add(devPanel);
+
         void Save()
         {
+            cfg.DeveloperTools = dev.IsChecked == true;
+            if (!cfg.DeveloperTools && recorder.Recording) ToggleRecording();
+            cfg.ShowTraces = traces.IsChecked == true;
+            RefreshTraces();
             var md = modeButtons.FirstOrDefault(b => b.Item1.IsChecked == true).Item2;
             if (md != null && md != routeMode) SetRouteMode(md);
             Topmost = pin.IsChecked == true; cfg.Topmost = Topmost; UpdatePinButton();

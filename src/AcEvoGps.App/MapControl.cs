@@ -68,6 +68,8 @@ public sealed class MapControl : FrameworkElement
     static Pen Frozen(Pen p) { p.Freeze(); return p; }
     public const string Attribution = "© OpenStreetMap contributors";
     public double BottomInset;   // height of the window's bar over the bottom of the map
+    public IReadOnlyList<IReadOnlyList<(float X, float Z)>> Traces = Array.Empty<IReadOnlyList<(float X, float Z)>>();   // recorded drives (developer tools)
+    static readonly Pen TracePen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(110, 255, 170, 60)), 2) { LineJoin = PenLineJoin.Round });
     static readonly Brush AttrBrush = F(Color.FromArgb(200, 210, 216, 228)), AttrBack = F(Color.FromArgb(150, 20, 24, 34));
     static readonly Pen PoiEdge = new(new SolidColorBrush(Color.FromArgb(235, 255, 255, 255)), 2.2);
     static readonly Brush PoiShadow = F(Color.FromArgb(90, 0, 0, 0));
@@ -547,6 +549,26 @@ public sealed class MapControl : FrameworkElement
             var q0 = P(m.PtX[a], m.PtZ[a]); var q1 = P(m.PtX[b], m.PtZ[b]);
             if (tilted && (q0.Sc < 0.28 || q1.Sc < 0.28)) continue;
             dc.DrawLine(FerryPen, new Point(q0.X, q0.Y), new Point(q1.X, q1.Y));
+        }
+
+        // driven traces: faint lines over the roads
+        foreach (var tr in Traces)
+        {
+            var g = new StreamGeometry();
+            using (var c = g.Open())
+            {
+                bool open = false;
+                foreach (var (tx, tz) in tr)
+                {
+                    bool near = MathF.Abs(tx - cx) < radius * 1.5f && MathF.Abs(tz - cz) < radius * 1.5f;
+                    var q = P(tx, tz);
+                    if (!near || (tilted && q.Sc < 0.28)) { open = false; continue; }
+                    if (!open) { c.BeginFigure(new Point(q.X, q.Y), false, false); open = true; }
+                    else c.LineTo(new Point(q.X, q.Y), true, true);
+                }
+            }
+            g.Freeze();
+            dc.DrawGeometry(null, TracePen, g);
         }
 
         // route

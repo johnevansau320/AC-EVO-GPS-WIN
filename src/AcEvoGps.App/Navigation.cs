@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         rt.SetBlockedWays(notDrivable.WayIds);
         CancelRoute();
         map = m; router = rt; nav = new Navigator(m, rt); search = new PlaceSearch(m); raceway = new RacewayDetector(m, rt);
-        activeCal = mapStore.ActiveCalibration();
+        activeCal = mapStore.ActiveCalibration(); RefreshTraces();
         mapView.Map = m;
         var centre = m.Nordschleife?.Pos;   // until the car has a position, show the map around the Nürburgring
         mapView.ShowOverview(centre != null ? (float)centre.Value.X : (m.MinX + m.MaxX) / 2, centre != null ? (float)centre.Value.Y : (m.MinZ + m.MaxZ) / 2);
@@ -445,8 +445,9 @@ public sealed partial class MainWindow
     {
         if (planning) { PlanPointMenu(x, z); return; }
         bool canStop = hasDest && nav?.Active == true;
-        var items = canStop ? new[] { "Navigate here", "Add as waypoint", "Avoid road here", "Not drivable in the game" }
-            : new[] { "Navigate here", "Avoid road here", "Not drivable in the game" };
+        var items = (canStop ? new[] { "Navigate here", "Add as waypoint", "Avoid road here", "Not drivable in the game" }
+            : new[] { "Navigate here", "Avoid road here", "Not drivable in the game" }).ToList();
+        if (CanTakeCalibrationPoint) items.Add("Calibration point here");
         Dlg.Pick(this, "This point on the map", items, i =>
         {
             switch (items[i])
@@ -454,6 +455,7 @@ public sealed partial class MainWindow
                 case "Navigate here": ComputeRoute(x, z, "Selected point", announce: true); break;
                 case "Add as waypoint": AddWaypoint(x, z, "Selected point"); break;
                 case "Not drivable in the game": MarkNotDrivable(x, z); break;
+                case "Calibration point here": AddCalibrationPoint(x, z); break;
                 default: AvoidRoadAt(x, z); break;
             }
         });

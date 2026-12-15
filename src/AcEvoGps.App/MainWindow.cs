@@ -108,7 +108,7 @@ public sealed partial class MainWindow : Window
         ContentRendered += (_, _) => ApplyAlpha();   // WPF resets the layered style while the window is being shown
         Activated += (_, _) => ApplyAlpha();
         StateChanged += (_, _) => ApplyAlpha();
-        Closed += (_, _) => { PersistWindow(); telemetry.Dispose(); server?.Dispose(); voice.Dispose(); };
+        Closed += (_, _) => { PersistWindow(); telemetry.Dispose(); recorder.Stop(); server?.Dispose(); voice.Dispose(); };
         // test hook: --snapshot file.png draws the window to a picture once the map is loaded (or a few seconds without one), then quits
         var snapPath = ArgAfter("--snapshot");
         if (snapPath != null)
@@ -448,6 +448,7 @@ public sealed partial class MainWindow : Window
             if (Interlocked.Exchange(ref pendingCar, s) != null) return;   // one is already waiting for the window
             Dispatcher.BeginInvoke(new Action(() => { if (Interlocked.Exchange(ref pendingCar, null) is { } c) OnCar(c); }));
         };
+        telemetry.Snapshot += s => recorder.Add(s, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         telemetry.Start();
     }
 

@@ -54,6 +54,13 @@ public sealed class CarTelemetrySource : IDisposable
     /// <summary>Raised on the background thread for every read.</summary>
     public event Action<CarState>? State;
 
+    /// <summary>Raised on the background thread for every snapshot the game gave (the developer tools record these).</summary>
+    public event Action<EvoSnapshot>? Snapshot;
+
+    /// <summary>The newest snapshot, null while the game is not running.</summary>
+    public EvoSnapshot? Latest => Volatile.Read(ref latest);
+    EvoSnapshot? latest;
+
     /// <summary>The calibration and map frame to convert with (null frame: no map loaded); read on every poll.</summary>
     public Func<(CalibrationData? Cal, MapFrame? Frame)> Context = () => (null, null);
 
@@ -75,6 +82,8 @@ public sealed class CarTelemetrySource : IDisposable
                 long now = Environment.TickCount64;
                 if (!memory.IsOpen && now - lastOpenTry >= 1000) { lastOpenTry = now; memory.TryOpen(); }
                 if (memory.IsOpen && memory.TryRead(out var s)) snap = s;
+                Volatile.Write(ref latest, snap);
+                if (snap != null) Snapshot?.Invoke(snap);
                 var (cal, frame) = Context();
                 State?.Invoke(CarTelemetry.Convert(snap, frame != null ? cal : null, frame ?? new MapFrame(0, 0)));
             }
