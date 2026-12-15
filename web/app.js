@@ -166,6 +166,8 @@ function useMap(m) {
   rt.setBlockedWays(notDrivable.map((e) => e.wayId));
   map = m; router = rt; nav = new Navigator(m, rt); search = new PlaceSearch(m); raceway = new RacewayDetector(m, rt);
   mapView.map = m;
+  const ns = m.nordschleife;   // until the car has a position, show the map around the Nürburgring
+  mapView.showOverview(ns ? ns.x : 0, ns ? ns.z : 0);
 }
 
 // ------------------------------------------------------------------------------ banner --
@@ -210,7 +212,7 @@ function onCar(s) {
   if (driving) motion.update(s, now);
   const hadFix = mapView.hasFix;
   mapView.hasFix = s.hasPosition;
-  if (hadFix && !s.hasPosition && map && mapView.showOverview) mapView.showOverview(motion.x, motion.z);   // the game stopped: keep showing the map there
+  if (hadFix && !s.hasPosition && map) mapView.showOverview(motion.x, motion.z);   // the game stopped: keep showing the map there
   mapView.speedKmh = s.speedKmh;
   const gs = gate.update(s.status, driving && !!raceway && raceway.onRaceway(motion.x, motion.z), now);
   statusMsg = gs === 'onRaceway' ? 'On the Nordschleife' : statusText(s.status, place);
@@ -718,6 +720,8 @@ function frame() {
     const [x, z] = motion.predicted(performance.now());
     mapView.truckX = x; mapView.truckZ = z; mapView.bearing = motion.bearing;
   }
+  const bar = $('bottom');   // the attribution stays above the bottom bar
+  mapView.bottomInset = bar && bar.style.display !== 'none' ? (Number(bar.offsetHeight) || 0) + 8 : 0;
   mapView.draw();
   Compass.draw($('compass'), mapView.viewBearing, mapView.hasFix);
   requestAnimationFrame(frame);

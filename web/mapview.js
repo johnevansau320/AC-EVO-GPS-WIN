@@ -94,6 +94,8 @@ class MapView {
     this.bufs = [[], [], [], []];
     this.tilt = 0; this.tiltMax = 52 * Math.PI / 180; this.driving = false; this.speedKmh = 0; this.dragging = false;
     this.emptyText = 'Loading the map from your PC…'; // shown while there is no map (or the reason there is none)
+    this.overview = false;   // showing the map without a car position (no game, no calibration): north up, free to pan
+    this.bottomInset = 0;    // height of the page's bar over the bottom of the map (the attribution stays above it)
     // plan mode: the map shows a planned trip (north up, any zoom, no car) instead of following the car
     this.planMode = false; this.planPts = new Float32Array(0); this.planEdgePt = new Int32Array(0); this.pins = [];
     this.W = 0; this.H = 0;
@@ -131,14 +133,20 @@ class MapView {
     this.free = true;
     if (this.onFreeChanged) this.onFreeChanged(true);
   }
+  /** Shows the map north up around (cx, cz) while there is no car position; the view follows the car once it has one. */
+  showOverview(cx, cz) {
+    if (this.hasFix || this.planMode) return;
+    this.overview = true; this.free = true; this.freeBearing = 0; this.freeCx = cx; this.freeCz = cz;
+  }
   recentre() {
-    if (!this.free) return;
+    if (!this.free || (this.overview && !this.hasFix)) return;
+    this.overview = false;
     this.free = false;
     if (this.onFreeChanged) this.onFreeChanged(false);
   }
 
   toWorld(sx, sy) {
-    if (!this.hasFix && !this.planMode) return null;
+    if (!this.hasFix && !this.planMode && !this.free) return null;
     const s = this.pxPerM(), px = this.free ? this.W / 2 : this.pivotX(), py = this.free ? this.H / 2 : this.pivotY();
     const fl = this.unwarp(sx, sy, px, py, this.ecam(this.H, py));
     if (!fl) return null;
@@ -174,7 +182,7 @@ class MapView {
       }
       if (!moved && Math.hypot(e.offsetX - startX, e.offsetY - startY) < 8) return;
       moved = true; clearTimeout(lp);
-      if ((!this.hasFix && !this.planMode) || !this.map) return;
+      if ((!this.hasFix && !this.planMode && !this.free) || !this.map) return;
       if (!this.free) this.enterFree();
       const s = this.pxPerM(), b = this.freeBearing, u = -dx / s, v = dy / s;
       this.freeCx += u * Math.cos(b) + v * Math.sin(b);
@@ -233,7 +241,8 @@ class MapView {
     c.fillStyle = st.bg; c.fillRect(0, 0, W, H);
     c.textAlign = 'center'; c.font = '16px sans-serif'; c.fillStyle = 'rgba(220,226,236,0.86)';
     if (!m) { c.fillText(this.emptyText, W / 2, H / 2); return; }
-    if (!this.hasFix && !this.planMode) { c.fillText('Waiting for the car position…', W / 2, H / 2); return; }
+    if (this.overview && this.hasFix) { this.overview = false; this.free = false; if (this.onFreeChanged) this.onFreeChanged(false); }   // the car has a position: follow it
+    if (!this.hasFix && !this.planMode && !this.free) { c.fillText('Waiting for the car position…', W / 2, H / 2); return; }
     const s = this.pxPerM(), isFree = this.free, vb = this.viewBearing;
     const px = isFree ? W / 2 : this.pivotX(), py = isFree ? H / 2 : this.pivotY();
     const cs = Math.cos(vb), sn = Math.sin(vb);
@@ -326,6 +335,25 @@ class MapView {
       for (const cls of order) paths[cls].forEach((p, bd) => { if (p) { c.strokeStyle = this.casings[cls]; c.lineWidth = wid(cls, bd) + 2.6; c.stroke(p); } });
       for (const cls of order) paths[cls].forEach((p, bd) => { if (p) { c.strokeStyle = this.colors[cls]; c.lineWidth = wid(cls, bd); c.stroke(p); } });
     };
+    // the Nordschleife (and its pit lanes) under the roads: red with a white dash, as kerbs
+    if (drawRoads) {
+      c.lineCap = 'butt';
+      for (let l = 0; l < m.racewayX.length; l++) {
+        const xs = m.racewayX[l], zs = m.racewayZ[l], p = new Path2D();
+        let open = false, any = false;
+        for (let k = 0; k < xs.length; k++) {
+          const near = Math.abs(xs[k] - cx) < radius * 1.5 && Math.abs(zs[k] - cz) < radius * 1.5;
+          const q = proj(xs[k], zs[k]);
+          if (!near || (tilted && q[2] < 0.28)) { open = false; continue; }
+          if (!open) { p.moveTo(q[0], q[1]); open = true; } else { p.lineTo(q[0], q[1]); any = true; }
+        }
+        if (!any) continue;
+        c.setLineDash([]); c.strokeStyle = 'rgb(200,30,36)'; c.lineWidth = 5; c.stroke(p);
+        c.setLineDash([6, 6]); c.strokeStyle = '#fff'; c.stroke(p);
+        c.setLineDash([]);
+      }
+      c.lineCap = 'round';
+    }
     drawRoadSets(this.bufs, 0);
 
     // route
@@ -379,8 +407,12 @@ class MapView {
       if (border) { c.strokeStyle = border; c.lineWidth = 1.6; c.stroke(); }
       c.fillStyle = fg; c.fillText(txt, sx, sy + 1); c.textBaseline = 'alphabetic';
     };
-    // road-number shield
-    const shield = (txt, sx, sy) => pill(txt, sx, sy, 'rgb(240,200,40)', '#141414', '#141414', 17, 6);
+    // road-number shield, German style: Autobahn white on blue, Bundesstraße black on yellow, others black on white
+    const shield = (txt, sx, sy) => {
+      const autobahn = txt.startsWith('A '), bundes = txt.startsWith('B ');
+      const fg = autobahn ? '#fff' : '#141414';
+      pill(txt, sx, sy, autobahn ? 'rgb(0,64,176)' : bundes ? 'rgb(255,204,0)' : '#fff', fg, fg, 17, 6);
+    };
     const visible = (q, mx, my) => !((tilted && q[2] < 0.3) || q[0] < -mx || q[0] > W + mx || q[1] < -my || q[1] > H + my);
 
     // finishing flag at the destination (the end of the mapped road can be well short of it)
@@ -488,8 +520,14 @@ class MapView {
       g.addColorStop(0, st.bg); g.addColorStop(0.35, 'rgba(34,40,54,' + a + ')'); g.addColorStop(1, 'rgba(34,40,54,0)');
       c.fillStyle = g; c.fillRect(0, 0, W, fadeTo);
     }
+    // OpenStreetMap licence: the attribution stays visible on every map view
+    c.font = '11px sans-serif'; c.textAlign = 'right'; c.textBaseline = 'alphabetic';
+    const attr = '© OpenStreetMap contributors', aw = c.measureText(attr).width, ay = H - this.bottomInset - 4;
+    c.fillStyle = 'rgba(20,24,32,0.7)'; c.fillRect(W - aw - 10, ay - 15, aw + 10, 19);
+    c.fillStyle = 'rgba(220,226,236,0.9)'; c.fillText(attr, W - 5, ay);
+    c.textAlign = 'center';
     // car (flat at the pivot)
-    if (this.planMode) return;
+    if (this.planMode || !this.hasFix) return;   // no car position: no car marker
     const t = 15;
     c.save(); c.translate(px, py); c.rotate(this.bearing - vb);
     c.beginPath(); c.moveTo(0, -t * 1.2); c.lineTo(t * 0.85, t * 0.85); c.lineTo(0, t * 0.4); c.lineTo(-t * 0.85, t * 0.85); c.closePath();
