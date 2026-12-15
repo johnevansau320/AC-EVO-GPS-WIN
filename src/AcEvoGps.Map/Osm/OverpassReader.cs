@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace AcEvoGps.Map.Osm;
 
-/// <summary>Reads Overpass API JSON (<c>[out:json]</c>): node and way elements; relations are ignored.</summary>
+/// <summary>Reads Overpass API JSON (<c>[out:json]</c>): node, way and relation elements.</summary>
 public static class OverpassReader
 {
     static readonly IReadOnlyDictionary<string, string> NoTags = new Dictionary<string, string>();
@@ -14,6 +14,7 @@ public static class OverpassReader
         var root = doc.RootElement;
         var nodes = new Dictionary<long, OsmNode>();
         var ways = new List<OsmWay>();
+        var relations = new List<OsmRelation>();
 
         foreach (var e in root.GetProperty("elements").EnumerateArray())
         {
@@ -30,6 +31,14 @@ public static class OverpassReader
             {
                 ways.Add(new OsmWay(id, refs.EnumerateArray().Select(r => r.GetInt64()).ToList(), Tags(e)));
             }
+            else if (type == "relation" && e.TryGetProperty("members", out var members))
+            {
+                var list = members.EnumerateArray()
+                    .Select(m => new OsmMember(m.GetProperty("type").GetString() ?? "", m.GetProperty("ref").GetInt64(),
+                        m.TryGetProperty("role", out var role) ? role.GetString() ?? "" : ""))
+                    .ToList();
+                relations.Add(new OsmRelation(id, list, Tags(e)));
+            }
         }
 
         DateTimeOffset? ts = null;
@@ -39,7 +48,8 @@ public static class OverpassReader
 
         // a way listed twice (it matched two parts of the query) is kept once
         var unique = ways.GroupBy(w => w.Id).Select(g => g.OrderByDescending(w => w.Tags.Count).First()).ToList();
-        return new OsmData(nodes, unique, ts);
+        var uniqueRelations = relations.GroupBy(r => r.Id).Select(g => g.OrderByDescending(r => r.Tags.Count).First()).ToList();
+        return new OsmData(nodes, unique, ts, uniqueRelations);
     }
 
     static IReadOnlyDictionary<string, string> Tags(JsonElement e)

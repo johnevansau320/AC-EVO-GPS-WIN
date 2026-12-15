@@ -85,23 +85,8 @@ static class Program
         var b = Bbox(o);
         string outPath = Need(o, "out");
         string bbox = string.Join(",", b.Select(v => v.ToString(Inv)));
-        string query = $"""
-            [out:json][timeout:180][bbox:{bbox}];
-            (
-              way["highway"];
-              node["addr:housenumber"];
-              way["addr:housenumber"];
-              node["place"];
-              node["amenity"];
-              way["amenity"~"^(fuel|parking)$"];
-              node["tourism"];
-              node({SearchContent.NordschleifeEntryNodeId});
-            );
-            out body;
-            >;
-            out skel qt;
-            """;
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(200) };
+        string query = OverpassQuery.Build(b);
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(330) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"acevo-gps-maptool/{Version}");
         Console.WriteLine($"Fetching OSM data for {bbox} from overpass-api.de ...");
         using var resp = http.PostAsync("https://overpass-api.de/api/interpreter",

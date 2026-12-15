@@ -74,4 +74,36 @@ public class OsmTests
         Assert.InRange(lat, 50.3462586 - 1e-7, 50.3462586 + 1e-7);
         Assert.InRange(lon, 6.9661708 - 1e-7, 6.9661708 + 1e-7);
     }
+
+    [Fact]
+    public void Relations_are_read_with_members_and_roles()
+    {
+        const string json = """
+            {"elements":[
+              {"type":"relation","id":42,"members":[
+                {"type":"way","ref":5,"role":"outer"},{"type":"way","ref":6,"role":"inner"},{"type":"node","ref":7,"role":""}],
+               "tags":{"type":"multipolygon","natural":"wood"}}]}
+            """;
+        var osm = OverpassReader.Read(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)));
+
+        var r = Assert.Single(osm.Relations);
+        Assert.Equal(42, r.Id);
+        Assert.Equal(new[] { new OsmMember("way", 5, "outer"), new OsmMember("way", 6, "inner"), new OsmMember("node", 7, "") }, r.Members);
+        Assert.Equal("wood", r.Tags["natural"]);
+    }
+
+    [Fact]
+    public void Query_fetches_areas_with_whole_geometry()
+    {
+        string q = OverpassQuery.Build(new[] { 50.30, 6.85, 50.42, 7.05 });
+
+        Assert.DoesNotContain("[bbox:", q);
+        const string b = "(50.3,6.85,50.42,7.05)";
+        Assert.Contains("way[\"landuse\"]" + b, q);
+        Assert.Contains("relation[\"type\"=\"multipolygon\"][\"landuse\"]" + b, q);
+        Assert.Contains("way[\"building\"]" + b, q);
+        Assert.Contains("way[\"waterway\"]" + b, q);
+        Assert.Contains("way[\"highway\"]" + b, q);
+        Assert.EndsWith("out body;\n>;\nout skel qt;", q.Replace("\r\n", "\n").TrimEnd());
+    }
 }

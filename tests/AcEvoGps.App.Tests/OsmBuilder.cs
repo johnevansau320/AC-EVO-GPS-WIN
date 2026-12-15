@@ -13,6 +13,7 @@ internal sealed class OsmBuilder
 
     readonly Dictionary<long, OsmNode> _nodes = new();
     readonly List<OsmWay> _ways = new();
+    readonly List<OsmRelation> _relations = new();
     long _nextWay = 1000;
 
     /// <summary>A node <paramref name="east"/> m east and <paramref name="north"/> m north of the frame origin.</summary>
@@ -31,7 +32,13 @@ internal sealed class OsmBuilder
         return this;
     }
 
-    public OsmData Build() => new(_nodes, _ways, null);
+    public OsmBuilder Relation(long id, (string Type, long Ref, string Role)[] members, params string[] tags)
+    {
+        _relations.Add(new OsmRelation(id, members.Select(m => new OsmMember(m.Type, m.Ref, m.Role)).ToList(), Tags(tags)));
+        return this;
+    }
+
+    public OsmData Build() => new(_nodes, _ways, null, _relations);
 
     /// <summary>A square 20 km around the origin: everything in these tests is inside.</summary>
     public static PlayableArea Everywhere()
