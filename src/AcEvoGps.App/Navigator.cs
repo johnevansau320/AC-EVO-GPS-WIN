@@ -17,6 +17,7 @@ public sealed class Maneuver
     public float AngleDeg;     // signed turn angle, + = right
     public float X, Z;         // position of the junction entry
     public string? Towards;    // next town the route heads for after this maneuver
+    public string? Onto;       // the road taken ("B 258"), when it is not the road the car is on already
     public List<Lane>? Lanes;
 }
 
@@ -28,7 +29,7 @@ public sealed class NavState
     public Maneuver? Next, Following;
     public float RemainingM, RemainingS;
     public bool OffRoute, Arrived;
-    public bool OnRoute;   // the truck is on the route right now (OffRoute only turns true after a few seconds away from it)
+    public bool OnRoute;   // the car is on the route right now (OffRoute only turns true after a few seconds away from it)
     public string? Speech;
     public List<Lane>? Lanes;
     public float LanesDistM;
@@ -56,7 +57,7 @@ public sealed class Navigator
     public int CurrentIndex => idx;
     public float RouteLengthM => cum.Length > 0 ? cum[^1] : 0f;
 
-    /// <summary>Speed the router assumes for the road the truck is on now (m/s), 0 for junction paths.</summary>
+    /// <summary>Speed the router assumes for the road the car is on now (m/s), 0 for junction paths.</summary>
     public float ModelSpeedMps
     {
         get
@@ -75,7 +76,7 @@ public sealed class Navigator
     }
 
     /// <summary>remainingM = how much of the first edge was still ahead when the route was computed.</summary>
-    // Prompts already given are remembered for a short while, so a recalculated route (the truck was off the road for a moment) does not read the same prompt out again.
+    // Prompts already given are remembered for a short while, so a recalculated route (the car was off the road for a moment) does not read the same prompt out again.
     readonly Dictionary<(Turn, int, int), (int Stage, long At)> memo = new();
     static (Turn, int, int) MemoKey(Maneuver mv) => (mv.Turn, (int)MathF.Round(mv.X / 15f), (int)MathF.Round(mv.Z / 15f));
 
@@ -183,16 +184,6 @@ public sealed class Navigator
         return result;
     }
 
-    /// <summary>Does traffic go round this roundabout prefab clockwise? The paths through it get longer exit by exit, so when their lengths line
-    /// up with the exits taken in one direction, that is the answer; otherwise it goes by the side of the road the country drives on.</summary>
-    bool Clockwise(int entry, List<(int De, float Angle)> alts)
-    {
-        var byLen = alts.OrderBy(a => map.ELen[a.De >> 1]).Select(a => a.De).ToList();
-        if (byLen.SequenceEqual(alts.OrderBy(a => a.Angle).Select(a => a.De))) return true;
-        if (byLen.SequenceEqual(alts.OrderByDescending(a => a.Angle).Select(a => a.De))) return false;
-        return false;   // right-hand traffic: roundabouts go round counter-clockwise
-    }
-
     // ------------------------------------------------------------------------ roundabouts made of ordinary roads --
     // Many roundabouts are not one prefab: they are a ring of short curved road pieces (and small junction pieces) that the router
     // sees as a closed loop of directed edges. A ring is a closed loop of at most 14 edges, 80 to 260 m around, that keeps curving
@@ -283,10 +274,27 @@ public sealed class Navigator
         var outList = new List<Maneuver>();
         var hints = new List<LaneHint>();
         int n = route.Length;
-        // roundabouts built from ordinary road pieces: one instruction for the whole ring, nothing for the pieces inside it
+        // roundabouts: one instruction for the whole ring, nothing for the pieces inside it. The map marks OSM roundabouts (a junction id
+        // shared by the ring's edges); rings of ordinary road pieces are found by their shape.
         var inRing = new bool[n];
+        for (int k = 1; k < n - 1; k++)
+        {
+            uint rj = map.EJid[route[k] >> 1];
+            if (rj == 0 || !map.Roundabouts.Contains(rj)) continue;
+            int k1 = k;
+            while (k1 + 1 < n && map.EJid[route[k1 + 1] >> 1] == rj) k1++;
+            if (k1 >= n - 1) break;   // the route ends on the ring
+            int count = 0;
+            for (int q = k; q <= k1; q++) if (q == k1 || router.OutCount(map.DeTo(route[q])) >= 2) count++;   // exits passed, then the one taken
+            for (int q = k; q <= k1; q++) inRing[q] = true;
+            float ang = DegDiff(Tangent(route[k1 + 1], false), Tangent(route[k - 1], true));
+            outList.Add(new Maneuver { Turn = Turn.Roundabout, Jid = rj, AtM = cum[k], ExitNo = Math.Max(1, count), AngleDeg = ang,
+                X = map.DeX(route[k], 0), Z = map.DeZ(route[k], 0), Onto = OntoText(route[k - 1], route[k1 + 1]) });
+            k = k1;
+        }
         foreach (var (k0, k1, ring) in RingSpans())
         {
+            if (inRing[k0] || inRing[k1]) continue;
             int k0e = k0 - 1 >= 1 && map.EJid[route[k0 - 1] >> 1] != 0 && !ring.Set.Contains(route[k0 - 1]) ? k0 - 1 : k0;
             int k1e = k1 + 1 < n - 1 && map.EJid[route[k1 + 1] >> 1] != 0 && !ring.Set.Contains(route[k1 + 1]) ? k1 + 1 : k1;
             int idx0 = Array.IndexOf(ring.Edges, route[k0]), count = 0;
@@ -298,22 +306,36 @@ public sealed class Navigator
             }
             for (int q = k0e; q <= k1e; q++) inRing[q] = true;
             float ang = DegDiff(Tangent(route[k1e], true), Tangent(route[k0e - 1], true));
-            outList.Add(new Maneuver { Turn = Turn.Roundabout, Jid = 0, AtM = cum[k0e], ExitNo = Math.Max(1, count), AngleDeg = ang, X = map.DeX(route[k0e], 0), Z = map.DeZ(route[k0e], 0) });
+            outList.Add(new Maneuver { Turn = Turn.Roundabout, Jid = 0, AtM = cum[k0e], ExitNo = Math.Max(1, count), AngleDeg = ang, X = map.DeX(route[k0e], 0), Z = map.DeZ(route[k0e], 0),
+                Onto = k1e + 1 < n ? OntoText(route[k0e - 1], route[k1e + 1]) : null });
         }
-        for (int k = 1; k < n - 1; k++)
+        for (int k = 1; k < n; k++)
         {
             if (inRing[k]) continue;
             int de = route[k], e = de >> 1;
             uint jid = map.EJid[e];
-            if (jid == 0) continue;
+            if (jid != 0 && k == n - 1) continue;   // a junction path is never the last piece
+            if (inRing[k - 1] || map.EJid[route[k - 1] >> 1] != 0 && jid == 0) continue;   // leaving a ring or a junction path: said already
             int entry = map.DeFrom(de), cameFrom = map.DeFrom(route[k - 1]);
             var alts = new List<(int De, float Angle)>();
-            for (int i = 0; i < router.OutCount(entry); i++)
+            if (jid == 0)
             {
-                int j = router.OutAt(entry, i);
-                if (map.EJid[j >> 1] != jid || map.DeTo(j) == cameFrom) continue;
-                alts.Add((j, DegDiff(Tangent(j, true), Tangent(j, false))));
+                // an OSM junction: a node where more than one road leads on (not back the way the car came)
+                float inH = Tangent(route[k - 1], true);
+                for (int i = 0; i < router.OutCount(entry); i++)
+                {
+                    int j = router.OutAt(entry, i);
+                    if ((j >> 1) == (route[k - 1] >> 1)) continue;
+                    alts.Add((j, DegDiff(Tangent(j, false), inH)));
+                }
             }
+            else
+                for (int i = 0; i < router.OutCount(entry); i++)
+                {
+                    int j = router.OutAt(entry, i);
+                    if (map.EJid[j >> 1] != jid || map.DeTo(j) == cameFrom) continue;
+                    alts.Add((j, DegDiff(Tangent(j, true), Tangent(j, false))));
+                }
             if (alts.Count < 2) continue;
             int ci = alts.FindIndex(a => a.De == de);
             if (ci < 0) continue;
@@ -321,10 +343,12 @@ public sealed class Navigator
             var straightest = alts[0];
             foreach (var a in alts) if (MathF.Abs(a.Angle) < MathF.Abs(straightest.Angle)) straightest = a;
             float x = map.DeX(de, 0), z = map.DeZ(de, 0);
-            Maneuver Mk(Turn t, int exitNo) => new() { Turn = t, AtM = cum[k], ExitNo = exitNo, AngleDeg = angle, X = x, Z = z, Jid = jid };
-            if (IsRoundabout(jid, entry, alts))
+            int after = jid == 0 ? de : (k + 1 < n ? route[k + 1] : de);   // the road taken: past the junction path, if there is one
+            string? onto = OntoText(route[k - 1], after);
+            Maneuver Mk(Turn t, int exitNo) => new() { Turn = t, AtM = cum[k], ExitNo = exitNo, AngleDeg = angle, X = x, Z = z, Jid = jid, Onto = onto };
+            if (jid != 0 && IsRoundabout(jid, entry, alts))
             {
-                var sorted = Clockwise(entry, alts) ? alts.OrderBy(a => a.Angle).ToList() : alts.OrderByDescending(a => a.Angle).ToList();
+                var sorted = alts.OrderByDescending(a => a.Angle).ToList();   // right-hand traffic: counter-clockwise, the rightmost exit first
                 int no = sorted.FindIndex(a => a.De == de) + 1;
                 outList.Add(Mk(Turn.Roundabout, no));
                 continue;
@@ -354,6 +378,13 @@ public sealed class Navigator
         outList.Add(new Maneuver { Turn = Turn.Arrive, AtM = cum[n], X = map.DeX(last, cnt - 1), Z = map.DeZ(last, cnt - 1) });
         laneHints = hints;
         return outList;
+    }
+
+    /// <summary>The name of the road taken after a maneuver, when it differs from the road before it.</summary>
+    string? OntoText(int beforeDe, int afterDe)
+    {
+        string? a = map.RoadText(afterDe >> 1), b = map.RoadText(beforeDe >> 1);
+        return a != null && a != b ? a : null;
     }
 
     /// <summary>Lane arrows for the approach to junction path de, from the map's lane table (null when unknown).</summary>
@@ -399,18 +430,19 @@ public sealed class Navigator
         for (int k = 0; k < route.Length; k++)
         {
             int de = route[k], n = map.DeCount(de);
-            float len = map.ELen[de >> 1];
-            for (int i = 0; i < n; i += 2)
+            float along = 0;
+            for (int i = 0; i + 1 < n; i++)
             {
-                float x = map.DeX(de, i), z = map.DeZ(de, i);
+                float x0 = map.DeX(de, i), z0 = map.DeZ(de, i), sx = map.DeX(de, i + 1) - x0, sz = map.DeZ(de, i + 1) - z0;
+                float l2 = sx * sx + sz * sz, seg = MathF.Sqrt(l2);
                 foreach (int ci in cand)
                 {
                     var c = map.Cities[ci];
-                    float dx = c.X - x, dz = c.Z - z;
-                    if (dx > 2000f || dx < -2000f || dz > 2000f || dz < -2000f) continue;
-                    float d = M.Hypot(dx, dz);
-                    if (d < 2000f && d < bestD[ci]) { bestD[ci] = d; passAt[ci] = cum[k] + len * i / Math.Max(1, n - 1); }
+                    float t = l2 > 1e-6f ? Math.Clamp(((c.X - x0) * sx + (c.Z - z0) * sz) / l2, 0f, 1f) : 0f;   // OSM edges can be long and straight: nearest point of the segment
+                    float d = M.Hypot(c.X - (x0 + sx * t), c.Z - (z0 + sz * t));
+                    if (d < 2000f && d < bestD[ci]) { bestD[ci] = d; passAt[ci] = cum[k] + along + seg * t; }
                 }
+                along += seg;
             }
         }
         foreach (var mv in Maneuvers)
@@ -474,6 +506,8 @@ public sealed class Navigator
             float d1 = MathF.Max(tau * 26f, 300f), d2 = MathF.Max(tau * 10f, 110f), d3 = MathF.Max(tau * 3.5f, 35f);
             int want = toNext <= d3 ? 3 : toNext <= d2 ? 2 : toNext <= d1 ? 1 : 0;
             if (want > stage[ni]) { stage[ni] = want; memo[MemoKey(next)] = (want, Environment.TickCount64); speech = Phrase(next, following, toNext, want); }
+            // creeping through a car park or along a living street: say nothing (the stage is used up, so it is not said later either)
+            if (speech != null && speedMps < 2.5f && map.ESpeed[route[idx] >> 1] <= 20) speech = null;
         }
         var hint = laneHints.FirstOrDefault(h => h.AtM > progress - 12f);
         return new NavState
@@ -490,8 +524,9 @@ public sealed class Navigator
         string tail = (then != null && then.Turn != Turn.Arrive && then.AtM - mv.AtM < 320f && mv.Turn != Turn.Arrive) ? ", then " + Instruction(then) : "";
         if (mv.Turn == Turn.Arrive)
             return stg >= 3 ? "You have arrived at " + ArriveWord : "In " + SpokenDistance(dist) + ", you will arrive at " + ArriveWord;
-        if (stg >= 3) return char.ToUpperInvariant(baseText[0]) + baseText[1..] + tail;
-        return "In " + SpokenDistance(dist) + ", " + baseText + (mv.Towards != null ? " towards " + mv.Towards : "") + tail;
+        string onto = mv.Onto != null ? " onto " + mv.Onto : "";
+        if (stg >= 3) return char.ToUpperInvariant(baseText[0]) + baseText[1..] + onto + tail;
+        return "In " + SpokenDistance(dist) + ", " + baseText + onto + (mv.Towards != null ? " towards " + mv.Towards : "") + tail;
     }
 
     public string Instruction(Maneuver mv) => mv.Turn switch

@@ -135,13 +135,13 @@ public sealed partial class MainWindow
             return;
         }
         var next = st.Next;
-        lastNextText = next != null ? n.Instruction(next) + " in " + n.ShortDistance(st.DistToNextM) + (next.Towards != null ? " towards " + next.Towards : "") : "";
+        lastNextText = next != null ? n.Instruction(next) + (next.Onto != null ? " onto " + next.Onto : "") + " in " + n.ShortDistance(st.DistToNextM) + (next.Towards != null ? " towards " + next.Towards : "") : "";
         float totM = st.RemainingM + afterM, totS = st.RemainingS + afterS;
         routeRemainingM = totM;
         if (next != null)
         {
             string what = n.Instruction(next);
-            SetManeuver(next, n.ShortDistance(st.DistToNextM), char.ToUpperInvariant(what[0]) + what[1..] + (next.Towards != null ? " towards " + next.Towards : ""), st.Following);
+            SetManeuver(next, n.ShortDistance(st.DistToNextM), char.ToUpperInvariant(what[0]) + what[1..] + (next.Onto != null ? " onto " + next.Onto : "") + (next.Towards != null ? " towards " + next.Towards : ""), st.Following);
         }
         if (!tripOpen && st.Lanes != null && st.LanesDistM < LaneShowM) SetLaneUi(st.Lanes, n.ShortDistance(st.LanesDistM)); else SetLaneUi(null);
         UpdatePace(n);
