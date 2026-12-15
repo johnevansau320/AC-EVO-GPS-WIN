@@ -36,6 +36,7 @@ public sealed partial class MainWindow
         rt.SetAvoid(cfg.Avoid.Select(a => (a.X, a.Z)));
         CancelRoute();
         map = m; router = rt; nav = new Navigator(m, rt);
+        activeCal = mapStore.ActiveCalibration();
         mapView.Map = m;
         var centre = m.Nordschleife?.Pos;   // until the car has a position, show the map around the Nürburgring
         mapView.ShowOverview(centre != null ? (float)centre.Value.X : (m.MinX + m.MaxX) / 2, centre != null ? (float)centre.Value.Y : (m.MinZ + m.MaxZ) / 2);
@@ -72,8 +73,10 @@ public sealed partial class MainWindow
     {
         car = s;
         long now = clock.ElapsedMilliseconds;
-        motion.Update(s, now);
+        if (s.Status == CarStatus.Driving) motion.Update(s, now);
+        bool hadFix = mapView.HasFix;
         mapView.HasFix = s.HasPosition;
+        if (hadFix && !s.HasPosition && map != null) mapView.ShowOverview(motion.X, motion.Z);   // the game stopped: keep showing the map there
         mapView.SpeedKmh = s.SpeedKmh;
         statusText.Text = StatusText(s.Status, place);
         speedText.Text = Math.Round(Math.Max(0, Units.Speed(s.SpeedKmh))).ToString(CultureInfo.InvariantCulture);

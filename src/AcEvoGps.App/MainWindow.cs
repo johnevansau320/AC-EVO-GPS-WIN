@@ -30,6 +30,9 @@ public sealed partial class MainWindow : Window
     readonly Stopwatch clock = Stopwatch.StartNew();
 
     MapData? map; Router? router; Navigator? nav; CarState? car;
+    readonly CarTelemetrySource telemetry = new();
+    volatile AcEvoGps.Calibration.CalibrationData? activeCal;   // read by the telemetry thread
+    CarState? pendingCar;
     RouteMode routeMode;
 
     // UI parts
@@ -105,7 +108,7 @@ public sealed partial class MainWindow : Window
         ContentRendered += (_, _) => ApplyAlpha();   // WPF resets the layered style while the window is being shown
         Activated += (_, _) => ApplyAlpha();
         StateChanged += (_, _) => ApplyAlpha();
-        Closed += (_, _) => { PersistWindow(); server?.Dispose(); voice.Dispose(); };
+        Closed += (_, _) => { PersistWindow(); telemetry.Dispose(); server?.Dispose(); voice.Dispose(); };
         // test hook: --snapshot file.png draws the window to a picture once the map is loaded (or a few seconds without one), then quits
         var snapPath = ArgAfter("--snapshot");
         if (snapPath != null)
@@ -431,8 +434,21 @@ public sealed partial class MainWindow : Window
         CompositionTarget.Rendering += OnFrame;
         tripTimer.Start();
         _ = LoadMapAsync();
+        StartTelemetry();
         StartUpdateChecks();
         StartMapUpdateChecks();
+    }
+
+    /// <summary>The car state comes from a background thread 20 times a second; only the newest one is handed to the window.</summary>
+    void StartTelemetry()
+    {
+        telemetry.Context = () => (activeCal, map?.Frame);
+        telemetry.State += s =>
+        {
+            if (Interlocked.Exchange(ref pendingCar, s) != null) return;   // one is already waiting for the window
+            Dispatcher.BeginInvoke(new Action(() => { if (Interlocked.Exchange(ref pendingCar, null) is { } c) OnCar(c); }));
+        };
+        telemetry.Start();
     }
 
     void OnFrame(object? sender, EventArgs e)
