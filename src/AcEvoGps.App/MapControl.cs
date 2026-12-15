@@ -24,7 +24,7 @@ public sealed class MapControl : FrameworkElement
     public int RouteIdx;
     public List<(float X, float Z)> Stops = new();
     public Maneuver? NextManeuver;
-    public HashSet<int> ShowPoiTypes = new() { Poi.Fuel, Poi.Parking, Poi.Service, Poi.Weigh, Poi.Garage, Poi.Dealer, Poi.Ferry, Poi.Train };
+    public HashSet<int> ShowPoiTypes = new() { Poi.Fuel, Poi.Parking };
     /// <summary>The zoom the map opens at and returns to on a double-click: four + button steps (x1.3 each) in from the old default of 1.</summary>
     public const float DefaultZoom = 2.8561f;
     public float UserZoom = DefaultZoom;

@@ -183,9 +183,6 @@ public sealed class Navigator
         return result;
     }
 
-    // Countries that drive on the left: their roundabouts go round clockwise, so the 1st exit is the leftmost one, not the rightmost.
-    static readonly HashSet<string> LeftHandTraffic = new(StringComparer.OrdinalIgnoreCase) { "gb", "uk", "ie", "mt", "cy", "im", "gg", "je" };
-
     /// <summary>Does traffic go round this roundabout prefab clockwise? The paths through it get longer exit by exit, so when their lengths line
     /// up with the exits taken in one direction, that is the answer; otherwise it goes by the side of the road the country drives on.</summary>
     bool Clockwise(int entry, List<(int De, float Angle)> alts)
@@ -193,7 +190,7 @@ public sealed class Navigator
         var byLen = alts.OrderBy(a => map.ELen[a.De >> 1]).Select(a => a.De).ToList();
         if (byLen.SequenceEqual(alts.OrderBy(a => a.Angle).Select(a => a.De))) return true;
         if (byLen.SequenceEqual(alts.OrderByDescending(a => a.Angle).Select(a => a.De))) return false;
-        return map.CountryAt(map.NodeX[entry], map.NodeZ[entry]) is string cc && LeftHandTraffic.Contains(cc);
+        return false;   // right-hand traffic: roundabouts go round counter-clockwise
     }
 
     // ------------------------------------------------------------------------ roundabouts made of ordinary roads --
