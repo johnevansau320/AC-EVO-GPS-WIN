@@ -280,7 +280,7 @@ public sealed partial class MainWindow : Window
         statusText.HorizontalAlignment = HorizontalAlignment.Right; statusText.VerticalAlignment = VerticalAlignment.Top; statusText.Margin = new Thickness(0, 184, 14, 0);
         statusText.TextAlignment = TextAlignment.Right;
         // a dark back keeps the orange status readable on both map styles
-        statusText.Background = new SolidColorBrush(Color.FromArgb(153, 20, 24, 32)); statusText.Padding = new Thickness(6, 2, 6, 2);
+        statusText.Padding = new Thickness(6, 2, 6, 2);   // the dark back comes with the text (StatusBack)
         root.Children.Add(statusText);
 
         // ---- bottom bar
@@ -426,10 +426,15 @@ public sealed partial class MainWindow : Window
         return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
     }
 
+    static readonly Brush statusBack = Frozen(new SolidColorBrush(Color.FromArgb(153, 20, 24, 32)));
+    static Brush Frozen(Brush b) { b.Freeze(); return b; }
+    /// <summary>The dark back of the orange status text (readable on both map styles); none while the text is empty, so no empty pill shows.</summary>
+    internal static Brush? StatusBack(string text) => string.IsNullOrEmpty(text) ? null : statusBack;
+
     void OnLoaded()
     {
         voice.Configure(cfg.VoiceRate, cfg.VoiceName);
-        statusText.Text = "AC EVO not running";
+        statusText.Text = "AC EVO not running"; statusText.Background = MainWindow.StatusBack(statusText.Text);
         if (cfg.ServerEnabled)
         {
             server = new BuiltInServer(cfg, () => Volatile.Read(ref car), () => mapStore.Current(), voice.SayAlways, UpdateJson);

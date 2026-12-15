@@ -82,6 +82,7 @@ public sealed partial class MainWindow
         mapView.SpeedKmh = s.SpeedKmh;
         var gs = gate.Update(s.Status, s.Status == CarStatus.Driving && raceway != null && raceway.OnRaceway(motion.X, motion.Z), now);
         statusText.Text = gs == GateState.OnRaceway ? "On the Nordschleife" : StatusText(s.Status, place);
+        statusText.Background = StatusBack(statusText.Text);
         speedText.Text = Math.Round(Math.Max(0, Units.Speed(s.SpeedKmh))).ToString(CultureInfo.InvariantCulture);
         speedUnit.Text = Units.SpeedUnit;
         if (s.Status == CarStatus.Driving && router != null) s.SpeedLimitKmh = router.SpeedLimitAt(motion.X, motion.Z, motion.Bearing);

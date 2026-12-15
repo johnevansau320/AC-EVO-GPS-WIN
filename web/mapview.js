@@ -17,6 +17,8 @@ const MAP_STYLES = {
 };
 /** Area kinds 1..9 (the map file's values; also the draw order) to palette keys. */
 const AREA_KEYS = [null, 'farmland', 'grass', 'forest', 'residential', 'commercial', 'industrial', 'parking', 'water', 'building'];
+/** The order areas are filled in: land use first, then the fields, parks and woods it encloses, then parking, water and buildings (as the Windows app). */
+const AREA_ORDER = [4, 5, 6, 1, 2, 3, 7, 8, 9];
 /** '#rrggbb' + alpha -> 'rgba(r,g,b,a)'. */
 function rgba(hex, a) { return 'rgba(' + parseInt(hex.slice(1, 3), 16) + ',' + parseInt(hex.slice(3, 5), 16) + ',' + parseInt(hex.slice(5, 7), 16) + ',' + a + ')'; }
 
@@ -299,7 +301,7 @@ class MapView {
     const BF = [1, 0.72, 0.55, 0.42, 0.3];
     const band = (sc) => (sc >= 0.8 ? 0 : sc >= 0.62 ? 1 : sc >= 0.48 ? 2 : sc >= 0.36 ? 3 : 4);
 
-    // the OpenStreetMap background: one nonzero fill per area kind, in kind order (holes are wound the other way, so they stay open)
+    // the OpenStreetMap background: one nonzero fill per area kind, in AREA_ORDER (holes are wound the other way, so they stay open)
     const flatX = (wx, wz) => px + ((wx - cx) * cs + (wz - cz) * sn) * s;
     const flatY = (wx, wz) => py - ((wx - cx) * sn - (wz - cz) * cs) * s;
     let yCut = -Infinity;   // tilted: rings are cut where the view's scale falls to 0.28 (the near edge of what is drawn)
@@ -315,7 +317,7 @@ class MapView {
       if (a.kind < 1 || a.kind > 9) continue;
       (byKind[a.kind] || (byKind[a.kind] = [])).push(a);
     }
-    for (let k = 1; k <= 9; k++) {
+    for (const k of AREA_ORDER) {
       if (!byKind[k]) continue;
       c.beginPath();
       let any = false;

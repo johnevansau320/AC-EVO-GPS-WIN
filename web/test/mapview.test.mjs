@@ -143,6 +143,11 @@ test('Areas_are_filled_per_kind_in_order_with_holes_in_the_same_path', async () 
   log = frame();
   const order = log.filter((c) => c.op === 'fill' && [P.farmland, P.forest, P.water, P.building].includes(c.fill)).map((c) => c.fill);
   assert.deepEqual(order, [P.farmland, P.forest, P.water, P.building]);
+  // a town's park and wood are drawn over its residential area
+  g.map.areas = [sq(2, 0, 0, 30), sq(3, 100, 0, 30), sq(4, 50, 0, 200)];
+  log = frame();
+  const fills = log.filter((c) => c.op === 'fill' && [P.residential, P.grass, P.forest].includes(c.fill)).map((c) => c.fill);
+  assert.deepEqual(fills, [P.residential, P.grass, P.forest]);
 });
 
 test('Style_switch_changes_background_roads_and_text_at_once', async () => {

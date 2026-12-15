@@ -73,6 +73,9 @@ public class ReleaseFilesTests
     public void Status_text_has_a_dark_back_in_both_map_styles()
     {
         string src = File.ReadAllText(Path.Combine(Root(), "src", "AcEvoGps.App", "MainWindow.cs"));
-        Assert.Contains("statusText.Background = new SolidColorBrush(Color.FromArgb(153, 20, 24, 32))", src);
+        Assert.Contains("statusText.Background = MainWindow.StatusBack(", src);
+        var back = Assert.IsAssignableFrom<System.Windows.Media.SolidColorBrush>(MainWindow.StatusBack("AC EVO not running"));
+        Assert.Equal(System.Windows.Media.Color.FromArgb(153, 20, 24, 32), back.Color);
+        Assert.Null(MainWindow.StatusBack(""));   // no empty pill (no town within 4 km, the first seconds after a fix)
     }
 }

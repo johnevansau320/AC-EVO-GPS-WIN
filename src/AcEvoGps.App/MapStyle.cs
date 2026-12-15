@@ -21,6 +21,14 @@ public sealed record MapPalette(
 /// <summary>The two map styles: OpenStreetMap (light, the default) and Dark (the ATS road-atlas look).</summary>
 public static class MapStyles
 {
+    /// <summary>The order areas are filled in: land use first, then the fields, parks and woods it encloses, then parking, water and buildings
+    /// (as the standard OSM map). The web and Android apps use the same order.</summary>
+    public static readonly AreaKind[] AreaDrawOrder =
+    {
+        AreaKind.Residential, AreaKind.Commercial, AreaKind.Industrial, AreaKind.Farmland, AreaKind.Grass, AreaKind.Forest,
+        AreaKind.Parking, AreaKind.Water, AreaKind.Building,
+    };
+
     public static readonly MapPalette Osm = new(
         "#f2efe9", "#eef0d5", "#cdebb0", "#add19e", "#e0dfdf", "#f2dad9", "#ebdbe8", "#eeeeee", "#aad3df", "#d9d0c9", "#aad3df",
         "#ffffff", "#b0b0b0", "#fcd6a4", "#c08a40", "#e892a2", "#c0506a", "#ffffff", "#b0b0b0", "#282830", "#ffffff");

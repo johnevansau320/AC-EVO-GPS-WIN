@@ -128,11 +128,12 @@ public static class BackgroundBuilder
                 foreach (var chain in JoinRings(members))
                     if (Project(chain) is { } pts) list.Add(pts);
             }
-            // each inner ring goes to the first outer ring that contains its first point (before clipping)
+            // each inner ring goes to the first outer ring that contains most of its points (before clipping): an inner ring often
+            // shares a node with its outer ring, and a point on the edge can test either way
             var holesOf = outers.Select(_ => new List<List<Vec2>>()).ToList();
             foreach (var inner in inners)
             {
-                int o = outers.FindIndex(outer => Contains(outer, inner[0]));
+                int o = outers.FindIndex(outer => inner.Count(p => Contains(outer, p)) * 2 > inner.Count);
                 if (o >= 0) holesOf[o].Add(inner);
             }
             for (int i = 0; i < outers.Count; i++)

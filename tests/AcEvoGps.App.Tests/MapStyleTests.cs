@@ -1,3 +1,4 @@
+using AcEvoGps.Map.Build;
 using System.Threading;
 using System.Windows;
 using System.Windows.Media;
@@ -82,5 +83,13 @@ public class MapStyleTests
         t.SetApartmentState(ApartmentState.STA);
         t.Start(); t.Join();
         if (err != null) throw new Exception(err.Message, err);
+    }
+
+    [Fact]
+    public void Land_use_is_drawn_before_parks_woods_and_fields()
+    {
+        // residential, commercial and industrial areas enclose a town's parks, pitches and woods: those are drawn on top
+        Assert.Equal(new[] { AreaKind.Residential, AreaKind.Commercial, AreaKind.Industrial, AreaKind.Farmland, AreaKind.Grass, AreaKind.Forest,
+            AreaKind.Parking, AreaKind.Water, AreaKind.Building }, MapStyles.AreaDrawOrder);
     }
 }

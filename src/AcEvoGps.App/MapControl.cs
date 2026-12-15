@@ -438,7 +438,7 @@ public sealed class MapControl : FrameworkElement
             buckets[cls].Add(e);
         });
 
-        // the OpenStreetMap background: one nonzero fill per area kind, in kind order (holes are wound the other way, so they stay open)
+        // the OpenStreetMap background: one nonzero fill per area kind, in MapStyles.AreaDrawOrder (holes are wound the other way, so they stay open)
         (double X, double Y) Flat(float wx, float wz) { double a = wx - cx, b = wz - cz; return (px + (a * cs + b * sn) * s, py - (a * sn - b * cs) * s); }
         double yCut = double.NegativeInfinity;   // tilted: rings are cut where the view's scale falls to 0.28 (the near edge of what is drawn)
         if (tilted)
@@ -481,8 +481,9 @@ public sealed class MapControl : FrameworkElement
                 kindCtx[k]!.PolyLineTo(pts.GetRange(1, pts.Count - 1), false, false);
             }
         }
-        for (int k = 1; k <= 9; k++)
+        foreach (var kind in MapStyles.AreaDrawOrder)
         {
+            int k = (int)kind;
             if (kindCtx[k] == null) continue;
             kindCtx[k]!.Close();
             kindGeo[k].Freeze();

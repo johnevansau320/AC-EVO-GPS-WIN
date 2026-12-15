@@ -141,6 +141,21 @@ public class BackgroundTests
     }
 
     [Fact]
+    public void Hole_that_touches_its_outer_ring_is_kept()
+    {
+        // OSM inner rings often share a node with the outer ring; here the shared node (on the east edge) is the hole's first point
+        var b = new OsmBuilder();
+        b.Node(1, -200, -200).Node(2, 200, -200).Node(3, 200, 0).Node(4, 200, 200).Node(5, -200, 200);
+        b.WayWithId(10, new long[] { 1, 2, 3, 4, 5, 1 });
+        b.Node(6, 50, -60).Node(7, 50, 60);
+        b.WayWithId(11, new long[] { 3, 6, 7, 3 });
+        b.Relation(100, new[] { ("way", 10L, "outer"), ("way", 11L, "inner") }, "type", "multipolygon", "natural", "wood");
+
+        var a = Assert.Single(Build(b).Areas);
+        Assert.Single(a.Holes);
+    }
+
+    [Fact]
     public void Hole_outside_every_outer_ring_is_dropped()
     {
         var b = new OsmBuilder();
