@@ -10,7 +10,7 @@ const ls = {
 const fmt = (v, d = 0) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 // ---------------------------------------------------------------------------- state --
-let map = null, router = null, nav = null, car = null;
+let map = null, router = null, nav = null, car = null, search = null;
 const motion = new MotionFilter();
 let routeMode = ROUTE_MODES.find((m) => m.key === ls.get('mode', 'FASTEST')) || ROUTE_MODES[0];
 let hasDest = false, destX = 0, destZ = 0, destName = '', destIsPoi = false;
@@ -148,18 +148,23 @@ async function loadMap() {
     const m = await MapData.load(await new Blob(chunks).arrayBuffer());
     setBannerMessage('Building the road network…');
     await new Promise((res) => setTimeout(res, 30));
-    const rt = new Router(m);
-    rt.mode = routeMode;
-    rt.setAvoid(avoidPoints);
-    rt.setBlockedWays(notDrivable.map((e) => e.wayId));
-    map = m; router = rt; nav = new Navigator(m, rt);
-    mapView.map = m;
+    useMap(m);
     setBannerMessage(null);
     toast('Map loaded: ' + m.cities.length + ' places, ' + fmt(m.edgeCount) + ' road segments');
   } catch (e) {
     mapView.emptyText = 'No map';
     setBannerMessage('Could not load the map: ' + (e.message || e));
   }
+}
+
+/** Puts a loaded map to work: router (with the route mode, avoided and not drivable roads), navigator, search and map view. */
+function useMap(m) {
+  const rt = new Router(m);
+  rt.mode = routeMode;
+  rt.setAvoid(avoidPoints);
+  rt.setBlockedWays(notDrivable.map((e) => e.wayId));
+  map = m; router = rt; nav = new Navigator(m, rt); search = new PlaceSearch(m);
+  mapView.map = m;
 }
 
 // ------------------------------------------------------------------------------ banner --
@@ -186,7 +191,7 @@ function setManeuver(next, dist, what, then) {
   $('bThen').style.display = t ? 'block' : 'none';
   if (t) { const c = $('bThenGlyph').getContext('2d'); c.clearRect(0, 0, 64, 64); Glyphs.draw(c, t.turn, t.exitNo, t.angleDeg, 32, 32, 58, '#fff'); }
 }
-function clearManeuver() { lastManeuverKey = ''; $('bDist').textContent = ''; $('bWhat').textContent = 'No route - tap Search or long-press the map'; clearGlyph($('bGlyph')); $('bThen').style.display = 'none'; }
+function clearManeuver() { lastManeuverKey = ''; $('bDist').textContent = ''; $('bWhat').textContent = 'No route - tap Search or Nordschleife'; clearGlyph($('bGlyph')); $('bThen').style.display = 'none'; }
 
 function setLanes(lanes, caption) {
   const cv = $('lanes');
@@ -508,28 +513,35 @@ mapView.onLongPress = (x, z) => {
 
 // ------------------------------------------------------------------------------- search --
 function showSearch(asWaypoint = false, query = '') {
-  if (!map) { toast('Map not loaded yet'); return; }
-  let shown = map.cities;
-  let dlg;
-  const refresh = (q) => {
-    const key = normalizeName((q || '').trim());
-    shown = key ? map.cities.filter((c) => c.key.includes(key)).sort((a, b) => (a.key.startsWith(key) ? 0 : 1) - (b.key.startsWith(key) ? 0 : 1)) : map.cities;
-    dlg.renderItems(shown.slice(0, 200).map((c) => c.name));
-  };
-  dlg = modal({
-    title: asWaypoint ? 'Add waypoint' : 'Navigate to', input: { placeholder: 'Place name', value: query }, items: [],
-    onItem: (i) => {
-      const c = shown[i]; if (!c) return;
-      if (asWaypoint) addWaypoint(c.x, c.z, c.name);
-      else if (hasDest && nav && nav.active) {
-        modal({ title: c.name, items: ['Add as waypoint', 'New destination (replace route)'], buttons: [{ label: 'Cancel' }],
-          onItem: (k) => { if (k === 0) addWaypoint(c.x, c.z, c.name); else computeRoute(c.x, c.z, c.name, { announce: true }); } });
-      } else computeRoute(c.x, c.z, c.name, { announce: true });
-    },
-    buttons: [{ label: 'Cancel' }],
+  if (!search) { toast('Map not loaded yet'); return; }
+  searchDialog(asWaypoint ? 'Add waypoint' : 'Navigate to', query, (h) => {
+    if (asWaypoint) addWaypoint(h.x, h.z, h.title);
+    else if (hasDest && nav && nav.active) {
+      modal({ title: h.title, items: ['Add as waypoint', 'New destination (replace route)'], buttons: [{ label: 'Cancel' }],
+        onItem: (k) => { if (k === 0) addWaypoint(h.x, h.z, h.title); else computeRoute(h.x, h.z, h.title, { announce: true }); } });
+    } else computeRoute(h.x, h.z, h.title, { announce: true });
   });
-  dlg.input.addEventListener('input', () => refresh(dlg.input.value));
-  refresh(query);
+}
+/** Type an address, street, town or place; the hits (as text, "title — subtitle") update as you type. Enter picks the first. */
+function searchDialog(title, query, onPick, onCancel) {
+  let shown = [];
+  const dlg = modal({
+    title, input: { placeholder: 'Address, street, town or place', value: query }, items: [],
+    onItem: (i) => { const h = shown[i]; if (h) onPick(h); },
+    buttons: [{ label: 'Cancel', fn: onCancel }],
+  });
+  const refresh = () => { shown = search.find(dlg.input.value, 50); dlg.renderItems(shown.map((h) => h.title + '  —  ' + h.subtitle)); };
+  dlg.input.addEventListener('input', refresh);
+  dlg.input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && shown.length) { dlg.close(); onPick(shown[0]); } });
+  refresh();
+  return dlg;
+}
+
+/** Routes to the Nordschleife (the Touristenfahrten entry): a destination only, the route never runs along the circuit. */
+function routeToNordschleife() {
+  const ns = map && map.nordschleife;
+  if (!ns) { toast('Map not loaded yet'); return; }
+  computeRoute(ns.x, ns.z, 'Nordschleife', { announce: true });
 }
 
 // ----------------------------------------------------------------------------------- POI --
@@ -682,7 +694,7 @@ function updateVoiceButton() { $('btnVoice').textContent = voice.enabled ? 'Voic
 // ---------------------------------------------------------------------------------- wiring --
 $('btnTrip').onclick = toggleTrip;
 $('btnSearch').onclick = () => showSearch(false);
-$('btnRing').onclick = () => showSearch(false, 'Nordschleife');
+$('btnRing').onclick = routeToNordschleife;
 $('btnStops').onclick = showStops;
 $('btnTrips').onclick = showTrips;
 $('btnPlan').onclick = () => showPlanner();

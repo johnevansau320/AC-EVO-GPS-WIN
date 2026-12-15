@@ -31,26 +31,14 @@ function showPlanner() {
   });
 }
 
-// City search; picking calls onPick(point) and returns to the planner.
+// Place search; picking calls onPick(point) and returns to the planner.
 function pickPlace(title, onPick) {
-  if (!map) return;
-  let shown = map.cities, dlg;
-  const refresh = (q) => {
-    const key = normalizeName((q || '').trim());
-    shown = key ? map.cities.filter((c) => c.key.includes(key)).sort((a, b) => (a.key.startsWith(key) ? 0 : 1) - (b.key.startsWith(key) ? 0 : 1)) : map.cities;
-    dlg.renderItems(shown.slice(0, 200).map((c) => c.name));
-  };
-  dlg = modal({
-    title, input: { placeholder: 'City name' }, items: [],
-    onItem: (i) => { const c = shown[i]; if (c) onPick({ x: c.x, z: c.z, name: c.name }); setTimeout(showPlanner, 0); },
-    buttons: [{ label: 'Cancel', fn: () => { setTimeout(showPlanner, 0); } }],
-  });
-  dlg.input.addEventListener('input', () => refresh(dlg.input.value));
-  refresh('');
+  if (!search) return;
+  searchDialog(title, '', (h) => { onPick({ x: h.x, z: h.z, name: h.title }); setTimeout(showPlanner, 0); }, () => { setTimeout(showPlanner, 0); });
 }
 
 function startOptions() {
-  const items = ['Search for a city…'];
+  const items = ['Search for a place…'];
   if (haveCarFix()) items.push('Use my current position');
   if (plan.start) items.push('Clear the start');
   modal({
@@ -65,7 +53,7 @@ function startOptions() {
 }
 
 function destOptions() {
-  const items = ['Search for a city…'];
+  const items = ['Search for a place…'];
   if (plan.dest) items.push('Clear the destination');
   modal({
     title: 'Destination', items, buttons: [{ label: 'Cancel', fn: () => { setTimeout(showPlanner, 0); } }],

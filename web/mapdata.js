@@ -7,7 +7,7 @@ const POI = { FUEL: 1, PARKING: 3 };
 const POI_LABEL = { 1: 'Fuel station', 3: 'Parking' };
 
 function normalizeName(s) {
-  return s.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase();
+  return s.normalize('NFD').replace(/\p{Mn}+/gu, '').toLowerCase(); // as C# City.Normalize: non-spacing marks only
 }
 
 class MapData {
