@@ -39,6 +39,8 @@ public sealed class EvoSharedMemory : IDisposable
     public bool TryOpen()
     {
         if (IsOpen) return true;
+        // another program (SimHub, a second tool) can keep the mappings alive after the game exits: frozen data, not a game
+        if (!_isGameRunning()) return false;
         var p = OpenView(EvoLayout.PhysicsName, EvoLayout.PhysicsSize);
         var g = p is null ? null : OpenView(EvoLayout.GraphicsName, EvoLayout.GraphicsSize);
         var s = g is null ? null : OpenView(EvoLayout.StaticName, EvoLayout.StaticSize);
