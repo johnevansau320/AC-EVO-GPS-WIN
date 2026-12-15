@@ -27,6 +27,17 @@ dotnet run --project src/AcEvoGps.App
 
 Settings live in `%APPDATA%\ACEVO-GPS`.
 
+## Web app
+
+The Windows app serves the web version (`web/`, plain browser scripts, no build step) on the same port. On an iPad or any other
+device on the same network, open `http://<PC address>:31388/` (the Windows app shows the address), then use Share > Add to Home
+Screen for a full-screen app. It needs Safari / iPadOS 16.4 or later, or a current Chrome, Edge or Firefox. Its tests run with
+Node 22 or newer:
+
+```
+node --test "web/test/*.test.mjs"
+```
+
 ## Map data
 
 The map is built from OpenStreetMap by `tools/AcEvoMapTool` (maintainer only; the apps download the finished package):
