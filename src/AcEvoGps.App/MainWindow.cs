@@ -432,6 +432,7 @@ public sealed partial class MainWindow : Window
         tripTimer.Start();
         _ = LoadMapAsync();
         StartUpdateChecks();
+        StartMapUpdateChecks();
     }
 
     void OnFrame(object? sender, EventArgs e)

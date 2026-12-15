@@ -187,9 +187,20 @@ public sealed class MapControl : FrameworkElement
         FreeChanged?.Invoke(true);
     }
 
+    bool overview;   // showing the map without a car position (no game, no calibration): north up, free to pan
+
+    /// <summary>Shows the map north up around (cx, cz) while there is no car position; the view follows the car once it has one.</summary>
+    public void ShowOverview(float cx, float cz)
+    {
+        if (HasFix || PlanMode) return;
+        overview = true; Free = true; freeBearing = 0; freeCx = cx; freeCz = cz;
+        InvalidateVisual();
+    }
+
     public void Recentre()
     {
-        if (!Free) return;
+        if (!Free || (overview && !HasFix)) return;
+        overview = false;
         Free = false;
         FreeChanged?.Invoke(false);
         InvalidateVisual();
@@ -197,7 +208,7 @@ public sealed class MapControl : FrameworkElement
 
     (float X, float Z)? ToWorld(Point p)
     {
-        if (!HasFix && !PlanMode) return null;
+        if (!HasFix && !PlanMode && !Free) return null;
         double s = PxPerM, px = Free ? ActualWidth / 2 : PivotX, py = Free ? ActualHeight / 2 : PivotY;
         p = Unwarp(p, px, py, Ecam(ActualHeight, py));
         if (double.IsNaN(p.X)) return null;
@@ -225,7 +236,7 @@ public sealed class MapControl : FrameworkElement
         var p = e.GetPosition(this);
         if (!moved && (p - downPos).Length < 6) return;
         moved = true;
-        if ((!HasFix && !PlanMode) || Map == null) return;
+        if ((!HasFix && !PlanMode && !Free) || Map == null) return;
         if (!Free) EnterFree();
         double s = PxPerM, b = freeBearing, u = -(p.X - dragLast.X) / s, v = (p.Y - dragLast.Y) / s;
         freeCx += (float)(u * Math.Cos(b) + v * Math.Sin(b));
@@ -307,6 +318,8 @@ public sealed class MapControl : FrameworkElement
     }
 
     // plan mode: the map shows a planned trip (north up, any zoom, no truck) instead of following the truck
+    public string EmptyText = "Loading the map…";   // drawn while there is no map
+
     public bool PlanMode;
     public float[] PlanPts = Array.Empty<float>();
     public int[] PlanEdgePt = Array.Empty<int>();
@@ -367,8 +380,9 @@ public sealed class MapControl : FrameworkElement
         bool tilted = tilt >= 0.001;
 
         dc.DrawRectangle(Bg, null, new Rect(0, 0, W, H));
-        if (m == null) { Center(dc, "Loading the map…", W / 2, H / 2, 16, MsgBrush, false); return; }
-        if (!HasFix && !PlanMode) { Center(dc, "Waiting for the game…", W / 2, H / 2, 16, MsgBrush, false); return; }
+        if (m == null) { Center(dc, EmptyText, W / 2, H / 2, 16, MsgBrush, false); return; }
+        if (overview && HasFix) { overview = false; Free = false; FreeChanged?.Invoke(false); }   // the car has a position: follow it
+        if (!HasFix && !PlanMode && !Free) { Center(dc, "Waiting for the game…", W / 2, H / 2, 16, MsgBrush, false); return; }
         double s = PxPerM; bool isFree = Free; double vb = ViewBearing;
         double px = isFree ? W / 2 : PivotX, py = isFree ? H / 2 : PivotY;
         double cs = Math.Cos(vb), sn = Math.Sin(vb);
@@ -689,7 +703,7 @@ public sealed class MapControl : FrameworkElement
             dc.DrawRectangle(grad, null, new Rect(0, 0, W, fadeTo));
         }
 
-        if (PlanMode) return;
+        if (PlanMode || !HasFix) return;   // no car position: no car marker
         var tp = (X: px, Y: py);
         double t = 15;
         dc.PushTransform(new TranslateTransform(tp.X, tp.Y));

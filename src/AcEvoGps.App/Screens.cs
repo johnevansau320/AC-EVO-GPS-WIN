@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -141,6 +142,52 @@ public sealed partial class MainWindow
         };
         sp.Children.Add(test);
 
+        sp.Children.Add(H("Map data"));
+        var mapText = new TextBlock { Text = MapStatusText(), Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap };
+        sp.Children.Add(mapText);
+        var mapRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        Button MapBtn(string t) { var b = Ui.Button(t, double.NaN, 32); b.Padding = new Thickness(12, 0, 12, 0); b.Margin = new Thickness(mapRow.Children.Count > 0 ? 8 : 0, 0, 0, 0); mapRow.Children.Add(b); return b; }
+        var mapFile = MapBtn("Install from file…");
+        var mapNow = MapBtn("Check now");
+        var mapGet = MapBtn("Download and install");
+        var mapSkip = MapBtn("Skip this version");
+        sp.Children.Add(mapRow);
+        void ShowMap() { mapText.Text = MapStatusText(); var vis = mapRelease != null ? Visibility.Visible : Visibility.Collapsed; mapGet.Visibility = vis; mapSkip.Visibility = vis; }
+        ShowMap();
+        mapFile.Click += (_, _) => { InstallMapFromFile(); ShowMap(); };
+        mapNow.Click += async (_, _) =>
+        {
+            mapNow.IsEnabled = false; mapText.Text = "Checking...";
+            try
+            {
+                var r = await MapUpdate.CheckAsync(CancellationToken.None);
+                cfg.LastMapCheckUtc = DateTime.UtcNow.Ticks; cfg.SkippedMapVersion = ""; cfg.Save();
+                SetMapRelease(r, announce: false);
+                ShowMap();
+                if (mapRelease == null) mapText.Text += "\nNo newer map data.";
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException) { mapText.Text = "Could not reach GitHub: " + e.Message; }
+            mapNow.IsEnabled = true;
+        };
+        mapGet.Click += async (_, _) =>
+        {
+            if (mapRelease is not { } rel) return;
+            mapGet.IsEnabled = false; mapNow.IsEnabled = false; mapFile.IsEnabled = false;
+            string? zip = null;
+            try
+            {
+                zip = await MapUpdate.DownloadAsync(rel, new Progress<double>(f => mapText.Text = $"Downloading map data {rel.Version}... {f * 100:0}%"), CancellationToken.None);
+                await InstallMapPackageAsync(zip);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or InvalidDataException) { Dlg.Message(this, "Map data not downloaded", e.Message, ("OK", null, true)); }
+            finally { try { if (zip != null) File.Delete(zip); } catch (IOException) { } }
+            mapGet.IsEnabled = true; mapNow.IsEnabled = true; mapFile.IsEnabled = true;
+            ShowMap();
+        };
+        mapSkip.Click += (_, _) => { if (mapRelease != null) { cfg.SkippedMapVersion = mapRelease.Version.ToString(); cfg.Save(); SetMapRelease(null, announce: false); ShowMap(); } };
+        var mapAuto = new CheckBox { Content = new TextBlock { Text = "Look for new map data automatically (about once a day; installing is always your choice)", TextWrapping = TextWrapping.Wrap }, IsChecked = cfg.CheckMapUpdates, Foreground = Brushes.White, Margin = new Thickness(0, 8, 0, 0) };
+        sp.Children.Add(mapAuto);
+
         sp.Children.Add(H("Updates"));
         var updAuto = new CheckBox { Content = new TextBlock { Text = "Look for new versions automatically (about once a day; nothing is downloaded or installed)", TextWrapping = TextWrapping.Wrap }, IsChecked = cfg.CheckUpdates, Foreground = Brushes.White };
         sp.Children.Add(updAuto);
@@ -190,6 +237,7 @@ public sealed partial class MainWindow
             Topmost = pin.IsChecked == true; cfg.Topmost = Topmost; UpdatePinButton();
             cfg.Opacity = Opacity;
             cfg.CheckUpdates = updAuto.IsChecked == true;
+            cfg.CheckMapUpdates = mapAuto.IsChecked == true;
             voice.Enabled = voiceOn.IsChecked == true; cfg.VoiceOn = voice.Enabled; UpdateVoiceButton();
             cfg.VoiceName = combo.SelectedIndex > 0 ? voices[combo.SelectedIndex - 1] : ""; cfg.VoiceRate = (int)rate.Value;
             voice.Configure(cfg.VoiceRate, cfg.VoiceName);

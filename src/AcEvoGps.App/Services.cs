@@ -56,6 +56,8 @@ public sealed class AppSettings
 
     public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ACEVO-GPS");
     public static string? PathOverride;   // --config <file> (used for testing)
+    /// <summary>Where map data and the user's calibration live: <see cref="Dir"/>, or the folder of the --config file.</summary>
+    public static string DataDir => PathOverride != null ? Path.GetDirectoryName(Path.GetFullPath(PathOverride))! : Dir;
     public static string FilePath => PathOverride ?? Path.Combine(Dir, "windows_app.json");
 
     public static AppSettings Load()

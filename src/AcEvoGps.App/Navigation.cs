@@ -29,13 +29,6 @@ public sealed partial class MainWindow
 
     // ------------------------------------------------------------------------------ map --
 
-    /// <summary>Loads the installed map data (Task 3 fills this in).</summary>
-    async Task LoadMapAsync()
-    {
-        await Task.CompletedTask;
-        SetBannerMessage("No map data");
-    }
-
     /// <summary>Makes <paramref name="m"/> the map in use: router, navigator, map view.</summary>
     void UseMap(MapData m)
     {
@@ -44,6 +37,8 @@ public sealed partial class MainWindow
         CancelRoute();
         map = m; router = rt; nav = new Navigator(m, rt);
         mapView.Map = m;
+        var centre = m.Nordschleife?.Pos;   // until the car has a position, show the map around the Nürburgring
+        mapView.ShowOverview(centre != null ? (float)centre.Value.X : (m.MinX + m.MaxX) / 2, centre != null ? (float)centre.Value.Y : (m.MinZ + m.MaxZ) / 2);
         SetBannerMessage(null); ClearManeuver();
         if (autoGoto != null || autoTrip || autoPlan != null || ArgAfter("--open") != null || autoTripsExport != null || autoTripsImport != null) _ = AutoStartAsync();
     }

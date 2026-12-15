@@ -12,6 +12,10 @@ public static class Program
         var cfg = AppSettings.Load();
         Units.Choice = cfg.UnitSystem;
         if (args.Contains("--topmost")) cfg.Topmost = true;
+        for (int i = 0; i < args.Length - 1; i++)
+            if (args[i] == "--mapdata")
+                try { new MapStore(AppSettings.DataDir).Install(args[i + 1]); }
+                catch (InvalidDataException e) { MessageBox.Show(e.Message, "AC EVO GPS - map data not installed"); }
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         app.DispatcherUnhandledException += (_, e) =>
         {
