@@ -100,3 +100,18 @@ test('Overview_follows_the_car_once_it_has_a_position', async () => {
   mv.hasFix = true; mv.showOverview(5, 5);
   assert.equal(mv.free, false, 'no overview while there is a position');
 });
+
+test('Leaving_a_plan_preview_without_a_position_keeps_the_map', async () => {
+  const { mv, frame } = await view();
+  mv.showOverview(1900, 2960);
+  mv.showPlan(-2000, 0, 0.05);
+  mv.hidePlan();
+  assert.equal(mv.planMode, false);
+  assert.equal(mv.free, true, 'still showing the map');
+  assert.equal(mv.freeBearing, 0, 'north up');
+  assert.ok(!texts(frame()).includes('Waiting for the car position…'));
+  mv.hasFix = true; frame();
+  assert.equal(mv.free, false, 'follows the car once it has a position');
+  mv.showPlan(0, 0, 0.05); mv.hidePlan();
+  assert.equal(mv.free, false, 'with a position, back to following the car');
+});

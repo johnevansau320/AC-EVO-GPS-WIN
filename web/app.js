@@ -129,9 +129,28 @@ window.addEventListener('resize', layout);
 window.addEventListener('orientationchange', () => setTimeout(layout, 200));
 
 // ---------------------------------------------------------------------------------- map --
-async function loadMap() {
-  setBannerMessage('Downloading the map from your PC…');
+let mapVersion = null;   // the version (from /info) of the map in use
+
+/** The map version the Windows app serves now, or null when it cannot be read. */
+async function servedMapVersion() {
+  try { const r = await fetch('/info', { cache: 'no-store' }); if (!r.ok) return null; const j = await r.json(); return j && typeof j.mapVersion === 'string' ? j.mapVersion : null; } catch (e) { return null; }
+}
+
+/** The Windows app installed another map: load it, and take a route on to the same place on the new map. */
+async function checkMapVersion() {
+  if (!map || mapVersion === null) return;
+  const v = await servedMapVersion();
+  if (v === null || v === mapVersion) return;
+  if (!(await loadMap(true))) return;
+  if (hasDest) computeRoute(destX, destZ, destName, { reroute: true });
+  toast('Map updated to ' + v);
+}
+
+/** Downloads and reads /map.bin; quiet (a map update) keeps the old map and route on screen while it loads. Returns true when loaded. */
+async function loadMap(quiet = false) {
+  if (!quiet) setBannerMessage('Downloading the map from your PC…');
   try {
+    const version = await servedMapVersion();
     if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot read the map. It needs Safari / iPadOS 16.4 or later, or a current Chrome, Edge or Firefox.');
     const r = await fetch('/map.bin', { cache: 'no-cache' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -142,21 +161,26 @@ async function loadMap() {
       const { done, value } = await reader.read();
       if (done) break;
       chunks.push(value); got += value.length;
-      if (total) setBannerMessage('Downloading the map… ' + Math.round(got * 100 / total) + '%');
+      if (total && !quiet) setBannerMessage('Downloading the map… ' + Math.round(got * 100 / total) + '%');
     }
-    setBannerMessage('Unpacking the map…');
+    if (!quiet) setBannerMessage('Unpacking the map…');
     await new Promise((res) => setTimeout(res, 30));
     const m = await MapData.load(await new Blob(chunks).arrayBuffer());
-    setBannerMessage('Building the road network…');
+    if (!quiet) setBannerMessage('Building the road network…');
     await new Promise((res) => setTimeout(res, 30));
+    if (quiet && nav) nav.clear();   // the old route's edges mean nothing on the new map
     useMap(m);
-    setBannerMessage(null);
-    toast('Map loaded: ' + m.cities.length + ' places, ' + fmt(m.edgeCount) + ' road segments');
+    mapVersion = version;
+    if (!quiet) { setBannerMessage(null); toast('Map loaded: ' + m.cities.length + ' places, ' + fmt(m.edgeCount) + ' road segments'); }
+    return true;
   } catch (e) {
+    if (quiet) return false;   // a failed update keeps the map in use; the next check tries again
     mapView.emptyText = 'No map';
     setBannerMessage('Could not load the map: ' + (e.message || e));
+    return false;
   }
 }
+setInterval(checkMapVersion, 60000);   // the Windows app may install a newer map while the page is open
 
 /** Puts a loaded map to work: router (with the route mode, avoided and not drivable roads), navigator, search and map view. */
 function useMap(m) {

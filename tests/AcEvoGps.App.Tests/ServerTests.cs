@@ -131,4 +131,29 @@ public class ServerTests : IDisposable
         }
         finally { l.Stop(); }
     }
+
+    [Fact]
+    public async Task Serves_the_web_app()
+    {
+        var (srv, http) = Start(null, null);
+        using (srv)
+        {
+            var page = await http.GetAsync("/");
+            Assert.Equal(System.Net.HttpStatusCode.OK, page.StatusCode);
+            Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+            string html = await page.Content.ReadAsStringAsync();
+            Assert.Contains("AC EVO GPS", html);
+            var scripts = System.Text.RegularExpressions.Regex.Matches(html, "<script src=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
+            Assert.Contains("guidance.js", scripts);
+            Assert.Contains("search.js", scripts);
+            foreach (var src in scripts)
+            {
+                var r = await http.GetAsync("/" + src);
+                Assert.True(r.StatusCode == System.Net.HttpStatusCode.OK, src + " gives " + r.StatusCode);
+                Assert.Equal("application/javascript", r.Content.Headers.ContentType?.MediaType);
+            }
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync("/test/load.mjs")).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync("/load.mjs")).StatusCode);
+        }
+    }
 }

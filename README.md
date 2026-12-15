@@ -31,8 +31,13 @@ Settings live in `%APPDATA%\ACEVO-GPS`.
 
 The Windows app serves the web version (`web/`, plain browser scripts, no build step) on the same port. On an iPad or any other
 device on the same network, open `http://<PC address>:31388/` (the Windows app shows the address), then use Share > Add to Home
-Screen for a full-screen app. It needs Safari / iPadOS 16.4 or later, or a current Chrome, Edge or Firefox. Its tests run with
-Node 22 or newer:
+Screen for a full-screen app. It needs Safari / iPadOS 16.4 or later, or a current Chrome, Edge or Firefox.
+
+It works like the Windows app: search for an address, street, town or place, tap Nordschleife to drive to the Touristenfahrten
+entry, plan trips without the game, and mark roads the game lacks as "not drivable" (long-press the map; Settings exports the
+list). Settings and trips stay in the browser. When the Windows app installs a newer map, the page loads it within a minute and
+takes an active route on to the same place. Trip files (`*.acevotrip`) move freely between the Windows app, the web app and the
+Android app. Its tests run with Node 22 or newer:
 
 ```
 node --test "web/test/*.test.mjs"

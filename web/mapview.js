@@ -122,7 +122,9 @@ class MapView {
     this.planMode = true; this.free = true; this.freeBearing = 0; this.freeCx = cx; this.freeCz = cz; this.userZoom = zoom;
   }
   hidePlan() {
-    this.planMode = false; this.free = false; this.pins = []; this.planPts = new Float32Array(0); this.planEdgePt = new Int32Array(0); this.planLift = new Uint8Array(0); this.userZoom = 1;
+    // without a car position the map stays where the plan was, north up (the overview); with one it follows the car again
+    const overview = !this.hasFix;
+    this.planMode = false; this.free = overview; this.overview = overview; this.freeBearing = 0; this.pins = []; this.planPts = new Float32Array(0); this.planEdgePt = new Int32Array(0); this.planLift = new Uint8Array(0); this.userZoom = 1;
   }
 
   enterFree() {
