@@ -13,7 +13,7 @@ public static class TripFile
 {
     public const string Format = "acevogps-trip";
     public const int Version = 1, MaxTrips = 200, MaxStops = 50, MaxChars = 1_000_000, MaxName = 80;
-    static readonly string[] Modes = { "HEAVY", "FASTEST", "TOURIST" };
+    static readonly string[] Modes = { "FASTEST", "SCENIC" };   // RouteMode keys; anything else (an ETS2/ATS truck mode) reads as Fastest
 
     public sealed record Result(List<SavedTrip> Trips, int Skipped, string? Error);
 
@@ -93,8 +93,8 @@ public static class TripFile
                     }
                 if (bad) { skipped++; continue; }
                 StopPoint? start = e.TryGetProperty("start", out var sp) && sp.ValueKind == JsonValueKind.Object ? ReadPoint(sp, "Start") : null;
-                string mode = e.TryGetProperty("mode", out var m) && m.ValueKind == JsonValueKind.String ? (m.GetString() ?? "").ToUpperInvariant() : "HEAVY";
-                if (!Modes.Contains(mode)) mode = "HEAVY";
+                string mode = e.TryGetProperty("mode", out var m) && m.ValueKind == JsonValueKind.String ? (m.GetString() ?? "").ToUpperInvariant() : "FASTEST";
+                if (!Modes.Contains(mode)) mode = "FASTEST";
                 float len = e.TryGetProperty("lengthM", out var l) && l.ValueKind == JsonValueKind.Number && double.IsFinite(l.GetDouble()) ? (float)Math.Clamp(l.GetDouble(), 0, 1e8) : 0f;
                 string name = Clean(e.TryGetProperty("name", out var nm) && nm.ValueKind == JsonValueKind.String ? nm.GetString() : null, start != null ? start.Name + " → " + dest.Name : "Imported trip");
                 list.Add(new SavedTrip

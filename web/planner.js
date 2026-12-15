@@ -224,16 +224,16 @@ $('planDrive').onclick = drivePlan;
 $('planDone').onclick = exitPlanView;
 
 // ------------------------------------------------------------------------- share trips (files) --
-// The trip file (*.ets2trip, plain JSON) is the same in the Windows app, this web version and the Android app. A file is
-// data: everything in it is validated and nothing in it is ever executed.
-const TRIP_FORMAT = 'ets2gps-trip', TRIP_MAX = { trips: 200, stops: 50, chars: 1000000, name: 80 };
+// The trip file (*.acevotrip, plain JSON) is the same in the Windows app, this web version and the Android app (src/AcEvoGps.App/TripFile.cs).
+// A file is data: everything in it is validated and nothing in it is ever executed.
+const TRIP_FORMAT = 'acevogps-trip', TRIP_MAX = { trips: 200, stops: 50, chars: 1000000, name: 80 };
 const TRIP_MODES = ['FASTEST', 'SCENIC'];
 
 function tripsToFileText(list) {
   const pt = (p) => (p ? { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, name: p.name } : null);
   return JSON.stringify({
     format: TRIP_FORMAT, version: 1,
-    note: 'ETS2-ATS GPS trip file. Positions are map coordinates: they fit the same map (game and ProMods versions) they were made on.',
+    note: 'AC EVO GPS trip file. Positions are map coordinates of the free-roam map.',
     trips: list.map((t) => ({ name: t.name, mode: t.mode, start: pt(t.start), stops: t.stops.map(pt), dest: pt(t.dest), lengthM: Math.round(t.len || 0) })),
   }, null, 2);
 }
@@ -242,9 +242,9 @@ function parseTripFile(text) {
   const fail = (error) => ({ trips: [], skipped: 0, error });
   if (typeof text !== 'string' || text.length > TRIP_MAX.chars) return fail('That file is too big to be a trip file');
   let root;
-  try { root = JSON.parse(text); } catch (e) { return fail('This is not an ETS2-ATS GPS trip file'); }
-  if (!root || root.format !== TRIP_FORMAT) return fail('This is not an ETS2-ATS GPS trip file');
-  if (typeof root.version === 'number' && root.version > 1) return fail('This trip file is from a newer version of ETS2-ATS GPS - update the app');
+  try { root = JSON.parse(text); } catch (e) { return fail('This is not an AC EVO GPS trip file'); }
+  if (!root || root.format !== TRIP_FORMAT) return fail('This is not an AC EVO GPS trip file');
+  if (typeof root.version === 'number' && root.version > 1) return fail('This trip file is from a newer version of AC EVO GPS - update the app');
   if (!Array.isArray(root.trips)) return fail('The file contains no trips');
   const clean = (s, fb) => { s = String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, '').trim(); if (!s) s = fb; return s.length > TRIP_MAX.name ? s.slice(0, TRIP_MAX.name) : s; };
   const point = (o, fb) => {
@@ -307,13 +307,13 @@ function downloadText(fileName, text) {
 function exportTrips(list, name) {
   if (!list.length) { toast('No saved trips to export'); return; }
   const safe = String(name).replace(/[\\/:*?"<>|→]+/g, '-').trim() || 'trip';
-  downloadText(safe + '.ets2trip', tripsToFileText(list));
-  toast(list.length === 1 ? 'Trip exported: ' + safe + '.ets2trip' : list.length + ' trips exported: ' + safe + '.ets2trip');
+  downloadText(safe + '.acevotrip', tripsToFileText(list));
+  toast(list.length === 1 ? 'Trip exported: ' + safe + '.acevotrip' : list.length + ' trips exported: ' + safe + '.acevotrip');
 }
 
 function importTripsDialog() {
   const inp = document.createElement('input');
-  inp.type = 'file'; inp.accept = '.ets2trip,.json,application/json';
+  inp.type = 'file'; inp.accept = '.acevotrip,.json';
   inp.onchange = () => {
     const f = inp.files && inp.files[0];
     if (!f) return;
@@ -327,8 +327,8 @@ function tripFileMenu() {
   const items = ['Import trips from a file…'];
   if (loadTrips().length) items.push('Export all trips…');
   modal({
-    title: 'Share trips', message: 'Trip files (*.ets2trip) can be sent to friends or posted online; the Windows app, this web version and the Android app all read them.',
+    title: 'Share trips', message: 'Trip files (*.acevotrip) can be sent to friends or posted online; the Windows app, this web version and the Android app all read them.',
     items, buttons: [{ label: 'Cancel' }],
-    onItem: (i) => { if (i === 0) importTripsDialog(); else exportTrips(loadTrips(), 'ETS2 trips'); },
+    onItem: (i) => { if (i === 0) importTripsDialog(); else exportTrips(loadTrips(), 'AC EVO trips'); },
   });
 }
