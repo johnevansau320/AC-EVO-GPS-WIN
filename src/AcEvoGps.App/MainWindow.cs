@@ -73,6 +73,7 @@ public sealed partial class MainWindow : Window
         cfg = settings;
         routeMode = RouteMode.ByKey(cfg.RouteMode);
         Title = AppTitle;
+        try { Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/Assets/app.ico")); } catch (Exception) { }   // the exe icon still shows
         transparentWindow = cfg.Opacity < 0.999;
         if (transparentWindow) AllowsTransparency = true;
         WindowStyle = WindowStyle.None;

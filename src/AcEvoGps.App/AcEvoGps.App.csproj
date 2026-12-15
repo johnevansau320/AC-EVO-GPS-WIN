@@ -14,7 +14,13 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <WebDir>..\..\web</WebDir>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- the window and taskbar icon (pack://application:,,,/Assets/app.ico) -->
+    <Resource Include="Assets\app.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- the web app (plan 4) travels inside the exe and is served by the built-in server -->
