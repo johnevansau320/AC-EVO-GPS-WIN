@@ -1,0 +1,12 @@
+# Planned calibration markers for AcEvoRecorder, one name per line, in the order you will drive to them.
+# Copy this file to markers.txt and edit it. At each spot: stop the car centred on the road (or on the spot named),
+# then press F9. The recorder says "Marked <name>. Next: <next name>".
+# Use spots that are easy to find on a real map (OpenStreetMap), spread across the whole free-roam area.
+Adenau market square
+Nürburg castle car park
+Döttinger Höhe Touristenfahrten gate
+Breidscheid bridge
+Quiddelbacher Höhe bridge
+Wehrseifen
+Müllenbach church
+Herschbroich crossroads
