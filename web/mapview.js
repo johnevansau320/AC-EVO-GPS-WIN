@@ -125,7 +125,7 @@ class MapView {
     this.style = 'osm';   // the map style: a key of MAP_STYLES (an unknown one draws as 'osm')
     this.colors = []; this.casings = [];   // the style's road colours, set at every frame
     this.bufs = [[], [], [], []];
-    this.tilt = 0; this.tiltMax = 52 * Math.PI / 180; this.driving = false; this.speedKmh = 0; this.dragging = false;
+    this.tilt = 0; this.tiltMax = 52 * Math.PI / 180; this.speedKmh = 0; this.dragging = false;
     this.emptyText = 'Loading the map from your PC…'; // shown while there is no map (or the reason there is none)
     this.overview = false;   // showing the map without a car position (no game, no calibration): north up, free to pan
     this.bottomInset = 0;    // height of the page's bar over the bottom of the map (the attribution stays above it)
@@ -266,10 +266,9 @@ class MapView {
     const dpr = this.dpr || 1, W = this.W, H = this.H;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const m = this.map;
-    // tilt: eases in above 15 km/h while following the car, back to flat when slow or looking around
+    // tilt: eases in while following the car, at any speed (the owner's choice), back to flat when looking around or planning
     const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - (this.lastT || now)) / 1000)); this.lastT = now;
-    if (this.speedKmh > 15) this.driving = true; else if (this.speedKmh < 12) this.driving = false;
-    const target = this.driving && !this.free && this.hasFix && m && !this.dragging && !this.planMode ? this.tiltMax : 0;
+    const target = !this.free && this.hasFix && m && !this.dragging && !this.planMode ? this.tiltMax : 0;
     this.tilt += Math.max(-dt * 1.6, Math.min(dt * 1.6, target - this.tilt));
     const tilted = this.tilt >= 0.001;
     const st = MAP_STYLES[this.style] || MAP_STYLES.osm;

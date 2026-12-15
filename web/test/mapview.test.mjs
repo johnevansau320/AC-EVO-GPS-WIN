@@ -180,7 +180,7 @@ test('Big_area_reaching_behind_the_camera_is_still_drawn_when_tilted', async () 
   const { g, mv, frame } = await view();
   g.map.areas = [sq(3, 0, 0, 20000)];
   mv.hasFix = true; mv.truckX = 0; mv.truckZ = 0; mv.bearing = 0;
-  mv.speedKmh = 60; mv.driving = true; mv.tilt = mv.tiltMax;
+  mv.speedKmh = 60; mv.tilt = mv.tiltMax;
   const log = frame();
   assert.ok(mv.tilt > 0.5, 'tilted');
   assert.ok(log.some((c) => c.op === 'fill' && c.fill === g.MAP_STYLES.osm.forest), 'the forest is filled');
@@ -196,4 +196,18 @@ test('clipBelow_cuts_at_the_near_edge', async () => {
   assert.equal(g.clipBelow(xs, ys, 60).xs.length, 0);
   r = g.clipBelow(xs, ys, -60);
   assert.deepEqual([...r.xs], xs); assert.deepEqual([...r.ys], ys);
+});
+
+test('Map_stays_tilted_while_following_the_car_at_any_speed', async () => {
+  const { mv, frame } = await view();
+  mv.hasFix = true; mv.truckX = 0; mv.truckZ = 0; mv.bearing = 0;
+  mv.speedKmh = 0; mv.tilt = mv.tiltMax;
+  mv.lastT = performance.now() - 100; frame();
+  assert.equal(mv.tilt, mv.tiltMax, 'stopped: still tilted');
+  mv.tilt = 0; mv.lastT = performance.now() - 100; frame();
+  assert.ok(mv.tilt > 0, 'stopped: tilts in from flat');
+  mv.tilt = mv.tiltMax; mv.planMode = true; mv.lastT = performance.now() - 100; frame();
+  assert.ok(mv.tilt < mv.tiltMax, 'planning a trip: back to flat');
+  mv.planMode = false; mv.free = true; mv.tilt = mv.tiltMax; mv.lastT = performance.now() - 100; frame();
+  assert.ok(mv.tilt < mv.tiltMax, 'looking around: back to flat');
 });

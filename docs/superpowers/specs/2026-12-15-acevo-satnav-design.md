@@ -106,7 +106,7 @@ Two new GitHub repos, mirroring ATS: `ACEVO-GPS-Win` (Windows app, which also ca
 
 ### Look
 
-Same map style and layout as ATS (heading-up, 3D tilt above a speed, green turn bar, left menu that auto-hides), retitled *AC EVO GPS* with a new icon, OSM attribution in a corner. Driven traces (if enabled) drawn as a faint line.
+Same map style and layout as ATS (heading-up, 3D tilt whenever the map follows the car — at any speed, the owner's choice on 2026-12-16 — green turn bar, left menu that auto-hides), retitled *AC EVO GPS* with a new icon, OSM attribution in a corner. Driven traces (if enabled) drawn as a faint line.
 
 ### Background (added 2026-12-16, plan 6)
 

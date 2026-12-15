@@ -92,4 +92,16 @@ public class MapStyleTests
         Assert.Equal(new[] { AreaKind.Residential, AreaKind.Commercial, AreaKind.Industrial, AreaKind.Farmland, AreaKind.Grass, AreaKind.Forest,
             AreaKind.Parking, AreaKind.Water, AreaKind.Building }, MapStyles.AreaDrawOrder);
     }
+
+    [Fact]
+    public void Map_is_tilted_whenever_it_follows_the_car()
+    {
+        // the owner's choice: tilted at any speed, stopped included; flat only to look around, drag, plan, or with no car or map
+        Assert.True(MapControl.TiltsWhen(hasFix: true, hasMap: true, free: false, dragging: false, planMode: false));
+        Assert.False(MapControl.TiltsWhen(hasFix: false, hasMap: true, free: false, dragging: false, planMode: false));
+        Assert.False(MapControl.TiltsWhen(hasFix: true, hasMap: false, free: false, dragging: false, planMode: false));
+        Assert.False(MapControl.TiltsWhen(hasFix: true, hasMap: true, free: true, dragging: false, planMode: false));
+        Assert.False(MapControl.TiltsWhen(hasFix: true, hasMap: true, free: false, dragging: true, planMode: false));
+        Assert.False(MapControl.TiltsWhen(hasFix: true, hasMap: true, free: false, dragging: false, planMode: true));
+    }
 }

@@ -265,7 +265,10 @@ public sealed class MapControl : FrameworkElement
     const double TiltMax = 52 * Math.PI / 180;
     static readonly double[] BandFactor = { 1.0, 0.72, 0.55, 0.42, 0.3 };
     static int Band(double sc) => sc >= 0.8 ? 0 : sc >= 0.62 ? 1 : sc >= 0.48 ? 2 : sc >= 0.36 ? 3 : 4;
-    double tilt; bool driving; long lastTick;
+    double tilt; long lastTick;
+
+    /// <summary>The map is tilted whenever it follows the car, at any speed (the owner's choice); flat to look around, drag or plan a trip.</summary>
+    public static bool TiltsWhen(bool hasFix, bool hasMap, bool free, bool dragging, bool planMode) => hasFix && hasMap && !free && !dragging && !planMode;
 
     /// <summary>Camera distance (px) that puts the horizon a little above the top edge when fully tilted.</summary>
     double Ecam(double H, double py) => (py + 0.12 * H) * Math.Tan(TiltMax);
@@ -393,11 +396,10 @@ public sealed class MapControl : FrameworkElement
         double W = ActualWidth, H = ActualHeight;
         var m = Map;
 
-        // tilt: eases in above 15 km/h while following the truck, back to flat when slow or looking around
+        // tilt: eases in while following the car, back to flat when looking around or planning
         long nowT = Environment.TickCount64;
         double dtT = Math.Min(0.1, Math.Max(0, (nowT - lastTick) / 1000.0)); lastTick = nowT;
-        if (SpeedKmh > 15f) driving = true; else if (SpeedKmh < 12f) driving = false;
-        double target = driving && !Free && HasFix && m != null && !dragging && !PlanMode ? TiltMax : 0;
+        double target = TiltsWhen(HasFix, m != null, Free, dragging, PlanMode) ? TiltMax : 0;
         if (Math.Abs(tilt - target) > 0.0005)
         {
             tilt += Math.Clamp(target - tilt, -dtT * 1.6, dtT * 1.6);
