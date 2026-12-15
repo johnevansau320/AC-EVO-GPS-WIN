@@ -6,14 +6,12 @@ namespace AcEvoGps.App;
 /// </summary>
 public sealed record RouteMode(string Key, string Label, string Short, float[] Factors, float JunctionExtra, string Help)
 {
-    public static readonly RouteMode Heavy = new("HEAVY", "Heavy transport", "Heavy", new[] { 2.0f, 1.3f, 1.0f, 0.8f }, 4f,
-        "Heavy transport (default): motorways and major roads, avoids small roads and awkward junctions");
     public static readonly RouteMode Fastest = new("FASTEST", "Fastest", "Fast", new[] { 1f, 1f, 1f, 1f }, 0f,
         "Fastest: shortest travel time on any road");
-    public static readonly RouteMode Tourist = new("TOURIST", "Tourist", "Tour", new[] { 0.8f, 0.8f, 1.6f, 2.8f }, 0f,
-        "Tourist: prefers smaller, scenic roads and avoids motorways");
-    public static readonly RouteMode[] All = { Heavy, Fastest, Tourist };
-    public static RouteMode ByKey(string? k) => All.FirstOrDefault(m => m.Key == k) ?? Heavy;
+    public static readonly RouteMode Scenic = new("SCENIC", "Scenic", "Scenic", new[] { 0.8f, 0.8f, 1.6f, 2.8f }, 0f,
+        "Prefers small roads");
+    public static readonly RouteMode[] All = { Fastest, Scenic };
+    public static RouteMode ByKey(string? k) => All.FirstOrDefault(m => m.Key == k) ?? Fastest;
 }
 
 public sealed record Snap(int De, float Dist, float Along, int Seg);
@@ -28,15 +26,13 @@ public sealed class Router
     readonly int[] outStart, outList;
     public readonly bool[] InMain;
     readonly float[] edgeW;
-    readonly bool[] blocked;
-    float minFactor = 1f, junctionExtra;
+    readonly bool[] blocked, avoided;   // blocked = avoided points + blocked ways
+    HashSet<long> blockedWays = new();
+    float minFactor = 1f, junctionExtra, maxSpeedMps = 110f / 3.6f;
     readonly int[] gStamp, closed, prev;
     readonly float[] gVal;
     int gen;
-    RouteMode mode = RouteMode.Heavy;
-
-    /// <summary>Never use ferries or car trains (the map's ferry / train links).</summary>
-    public bool AvoidFerries { get; set; }
+    RouteMode mode = RouteMode.Fastest;
 
     public RouteMode Mode { get => mode; set { mode = value; RebuildCosts(); } }
 
@@ -58,7 +54,8 @@ public sealed class Router
             if (map.IsTwoWay(e)) { int b = map.ETo[e]; outList[outStart[b] + fill[b]++] = e * 2 + 1; }
         }
         InMain = new bool[n];
-        edgeW = new float[ec]; blocked = new bool[ec];
+        edgeW = new float[ec]; blocked = new bool[ec]; avoided = new bool[ec];
+        for (int e = 0; e < ec; e++) maxSpeedMps = MathF.Max(maxSpeedMps, map.ESpeed[e] / 3.6f);
         gStamp = new int[ec * 2]; closed = new int[ec * 2]; prev = new int[ec * 2]; gVal = new float[ec * 2];
         ComputeMainComponent();
         RebuildCosts();
@@ -79,11 +76,23 @@ public sealed class Router
         junctionExtra = mode.JunctionExtra;
     }
 
+    /// <summary>Roads the game does not let you drive (OSM way ids): never routed. Kept when the avoided points change.</summary>
+    public void SetBlockedWays(IEnumerable<long> wayIds)
+    {
+        blockedWays = wayIds.ToHashSet();
+        UpdateBlocked();
+    }
+
+    void UpdateBlocked()
+    {
+        for (int e = 0; e < Map.EdgeCount; e++) blocked[e] = avoided[e] || blockedWays.Contains(Map.EWayId[e]);
+    }
+
     /// <summary>Marks every road within ~25 m of each point as forbidden for routing.</summary>
     public void SetAvoid(IEnumerable<(float X, float Z)> points)
     {
         var m = Map;
-        Array.Clear(blocked);
+        Array.Clear(avoided);
         foreach (var (x, z) in points)
             m.QueryEdges(x, z, 30f, e =>
             {
@@ -93,9 +102,20 @@ public sealed class Router
                     float x0 = m.PtX[p], z0 = m.PtZ[p], dx = m.PtX[p + 1] - x0, dz = m.PtZ[p + 1] - z0;
                     float l2 = dx * dx + dz * dz;
                     float t = l2 > 1e-6f ? Math.Clamp(((x - x0) * dx + (z - z0) * dz) / l2, 0f, 1f) : 0f;
-                    if (M.Hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < 25f) { blocked[e] = true; break; }
+                    if (M.Hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < 25f) { avoided[e] = true; break; }
                 }
             });
+        UpdateBlocked();
+    }
+
+    /// <summary>The posted speed limit (km/h) of the road at (x, z) in the direction of travel: only an OSM-tagged limit on a road within
+    /// 20 m counts; 0 when there is none.</summary>
+    public int SpeedLimitAt(float x, float z, float headingRad)
+    {
+        var s = SnapTo(x, z, headingRad, 20f);
+        if (s == null || s.Dist > 20f) return 0;
+        int e = s.De >> 1;
+        return Map.IsSpeedTagged(e) ? Map.ESpeed[e] : 0;
     }
 
     public float EdgeSeconds(int de)
@@ -247,7 +267,7 @@ public sealed class Router
         var m = Map;
         int g = ++gen;
         float dx = m.NodeX[destNode], dz = m.NodeZ[destNode];
-        float vmax = 110f / 3.6f / minFactor;
+        float vmax = maxSpeedMps / minFactor;   // the fastest road at its cheapest: keeps the A* estimate admissible
         var heap = new Heap();
         int startE = startDe >> 1;
         float startCost = EdgeCost(startDe) * Math.Clamp(remainingM / m.ELen[startE], 0f, 1f);
@@ -269,7 +289,6 @@ public sealed class Router
                 int nx = outList[i];
                 if ((nx >> 1) == curE) continue; // no U-turn on the same road
                 if (blocked[nx >> 1]) continue;
-                if (AvoidFerries && m.IsFerry(nx >> 1)) continue;
                 if (closed[nx] == g) continue;
                 float ng = gc + EdgeCost(nx);
                 if (gStamp[nx] != g || ng < gVal[nx])

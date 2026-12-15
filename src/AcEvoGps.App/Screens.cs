@@ -110,6 +110,15 @@ public sealed partial class MainWindow
         var clear = Ui.Button($"Clear avoided roads ({cfg.Avoid.Count})", double.NaN, 32); clear.Padding = new Thickness(12, 0, 12, 0); clear.HorizontalAlignment = HorizontalAlignment.Left;
         clear.Click += (_, _) => { ClearAvoid(); clear.Content = "Clear avoided roads (0)"; };
         sp.Children.Add(clear);
+        var ndRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+        var ndText = new TextBlock { Text = $"Not drivable roads: {notDrivable?.Entries.Count ?? 0}", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        var ndExport = Ui.Button("Export…", double.NaN, 32); ndExport.Padding = new Thickness(12, 0, 12, 0);
+        var ndClear = Ui.Button("Clear", double.NaN, 32); ndClear.Padding = new Thickness(12, 0, 12, 0); ndClear.Margin = new Thickness(8, 0, 0, 0);
+        ndExport.Click += (_, _) => ExportNotDrivable();
+        ndClear.Click += (_, _) => { ClearNotDrivable(); ndText.Text = "Not drivable roads: 0"; };
+        ndRow.Children.Add(ndText); ndRow.Children.Add(ndExport); ndRow.Children.Add(ndClear);
+        sp.Children.Add(ndRow);
+        sp.Children.Add(new TextBlock { Text = "Right-click a road on the map and choose \"Not drivable in the game\" to keep routes off it. Export the list to send it to the map maintainer.", Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
 
         sp.Children.Add(H("Window"));
         var pin = new CheckBox { Content = "Keep this window on top of other apps", IsChecked = Topmost, Foreground = Brushes.White };

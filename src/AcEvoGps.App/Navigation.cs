@@ -34,6 +34,8 @@ public sealed partial class MainWindow
     {
         var rt = new Router(m) { Mode = routeMode };
         rt.SetAvoid(cfg.Avoid.Select(a => (a.X, a.Z)));
+        notDrivable = new UserNotDrivable(Path.Combine(AppSettings.DataDir, "not-drivable.user.json"));
+        rt.SetBlockedWays(notDrivable.WayIds);
         CancelRoute();
         map = m; router = rt; nav = new Navigator(m, rt);
         activeCal = mapStore.ActiveCalibration();
@@ -81,6 +83,7 @@ public sealed partial class MainWindow
         statusText.Text = StatusText(s.Status, place);
         speedText.Text = Math.Round(Math.Max(0, Units.Speed(s.SpeedKmh))).ToString(CultureInfo.InvariantCulture);
         speedUnit.Text = Units.SpeedUnit;
+        if (s.Status == CarStatus.Driving && router != null) s.SpeedLimitKmh = router.SpeedLimitAt(motion.X, motion.Z, motion.Bearing);
         if (s.SpeedLimitKmh > 0) { limitText.Text = Math.Round(Units.Speed(s.SpeedLimitKmh)).ToString(CultureInfo.InvariantCulture); limitBox.Visibility = Visibility.Visible; } else limitBox.Visibility = Visibility.Hidden;
         TrackTrip(s, now);
         if (s.Status == CarStatus.Driving) { UpdatePlace(now); NavTick(); }
@@ -394,6 +397,39 @@ public sealed partial class MainWindow
         voice.Say("Avoiding that road"); RerouteForModeChange();
     }
 
+    UserNotDrivable? notDrivable;
+
+    /// <summary>The road at (x, z) cannot be driven in the game (a gate, a closed track, a road the game lacks): never route on it again.</summary>
+    void MarkNotDrivable(float x, float z)
+    {
+        var r = router; var m = map;
+        if (r == null || m == null || notDrivable == null) return;
+        var snap = r.SnapTo(x, z, null, 30f);
+        if (snap == null) { Toast("There is no road here"); return; }
+        int e = snap.De >> 1;
+        var (lat, lon) = m.Frame.ToLatLon(new AcEvoGps.Vec2(x, z));
+        notDrivable.Add(m.EWayId[e], lat, lon, m.RoadText(e) ?? "");
+        r.SetBlockedWays(notDrivable.WayIds);
+        Toast($"Marked as not drivable: {m.RoadText(e) ?? "this road"} ({notDrivable.Entries.Count} in total)");
+        voice.Say("Marked as not drivable");
+        RerouteForModeChange();
+    }
+
+    void ClearNotDrivable()
+    {
+        notDrivable?.Clear(); router?.SetBlockedWays(Array.Empty<long>());
+        Toast("Not drivable roads cleared"); RerouteForModeChange();
+    }
+
+    void ExportNotDrivable()
+    {
+        if (notDrivable == null || notDrivable.Entries.Count == 0) { Toast("No roads are marked as not drivable"); return; }
+        var dlg = new Microsoft.Win32.SaveFileDialog { Title = "Export not drivable roads", FileName = "not-drivable.json", DefaultExt = ".json", Filter = "JSON (*.json)|*.json" };
+        if (dlg.ShowDialog(this) != true) return;
+        try { notDrivable.Export(dlg.FileName); Toast("Exported " + notDrivable.Entries.Count + " roads"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Toast("Export failed: " + ex.Message); }
+    }
+
     void ClearAvoid()
     {
         cfg.Avoid.Clear(); cfg.Save(); router?.SetAvoid(Array.Empty<(float, float)>());
@@ -404,13 +440,15 @@ public sealed partial class MainWindow
     {
         if (planning) { PlanPointMenu(x, z); return; }
         bool canStop = hasDest && nav?.Active == true;
-        var items = canStop ? new[] { "Navigate here", "Add as waypoint", "Avoid road here" } : new[] { "Navigate here", "Avoid road here" };
+        var items = canStop ? new[] { "Navigate here", "Add as waypoint", "Avoid road here", "Not drivable in the game" }
+            : new[] { "Navigate here", "Avoid road here", "Not drivable in the game" };
         Dlg.Pick(this, "This point on the map", items, i =>
         {
             switch (items[i])
             {
                 case "Navigate here": ComputeRoute(x, z, "Selected point", announce: true); break;
                 case "Add as waypoint": AddWaypoint(x, z, "Selected point"); break;
+                case "Not drivable in the game": MarkNotDrivable(x, z); break;
                 default: AvoidRoadAt(x, z); break;
             }
         });

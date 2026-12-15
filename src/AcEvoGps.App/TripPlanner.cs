@@ -173,7 +173,6 @@ public sealed partial class MainWindow
             {
                 int de = r.OutAt(a, k);
                 if (lastDe >= 0 && n > 1 && (de >> 1) == (lastDe >> 1)) continue;   // no U-turn at a stop
-                if (r.AvoidFerries && m.IsFerry(de >> 1)) continue;
                 var res = r.Route(de, m.ELen[de >> 1], b);
                 if (res != null && (best == null || res.TimeS < best.TimeS)) best = res;
             }
