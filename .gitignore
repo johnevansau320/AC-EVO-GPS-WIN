@@ -6,3 +6,5 @@ recordings/
 .vs/
 *.user
 TestResults/
+data/osm/
+out/
