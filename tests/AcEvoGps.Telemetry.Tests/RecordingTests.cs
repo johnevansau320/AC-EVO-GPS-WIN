@@ -58,6 +58,39 @@ public class RecordingTests : IDisposable
     }
 
     [Fact]
+    public void Reader_skips_damaged_lines_and_warns()
+    {
+        string path = Path.Combine(_dir, "d.csv");
+        File.WriteAllText(path,
+            "utc_ms,x,y,z,heading_rad,speed_kmh,marker\n" +
+            "1000,10,1,20,0.5,42,\n" +
+            "1500,11,1,2\n" +                       // cut off mid-line (power loss), then the recorder appended again
+            "2000,12,1,20,0.5,42,Adenau\n" +
+            "2500,13,1,2");                         // cut off at the end
+
+        var warnings = new List<string>();
+        var rows = RecordingReader.Read(path, warnings.Add);
+
+        Assert.Equal(new long[] { 1000, 2000 }, rows.Select(r => r.UtcMs));
+        Assert.Equal("Adenau", rows[1].Marker);
+        Assert.Equal(2, warnings.Count);
+        Assert.Contains(":3:", warnings[0]);
+        Assert.Contains(":5:", warnings[1]);
+    }
+
+    [Fact]
+    public void Writer_starts_a_new_line_after_a_cut_off_line()
+    {
+        string path = Path.Combine(_dir, "e.csv");
+        File.WriteAllText(path, "utc_ms,x,y,z,heading_rad,speed_kmh,marker\n1000,10,1,20,0.5,42,\n1500,11,1,2");
+
+        using (var w = new RecordingWriter(path)) w.WriteSample(2000, Snap());
+
+        var rows = RecordingReader.Read(path, _ => { });
+        Assert.Equal(new long[] { 1000, 2000 }, rows.Select(r => r.UtcMs));
+    }
+
+    [Fact]
     public void MarkerQueue_returns_planned_names_in_order()
     {
         var q = new MarkerQueue(new[] { "Adenau church", "Döttinger Höhe gate" });

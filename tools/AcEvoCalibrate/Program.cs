@@ -47,7 +47,7 @@ var markers = new Dictionary<string, Vec2>();
 foreach (var file in recordings)
 {
     IReadOnlyList<RecordedSample> rows;
-    try { rows = RecordingReader.Read(file); }
+    try { rows = RecordingReader.Read(file, w => Console.Error.WriteLine("Warning: " + w)); }
     catch (Exception e) when (e is IOException or FormatException or UnauthorizedAccessException)
     {
         Console.Error.WriteLine($"Cannot read {file}: {e.Message}");

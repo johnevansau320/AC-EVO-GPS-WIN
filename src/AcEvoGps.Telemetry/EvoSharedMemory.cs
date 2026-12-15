@@ -25,6 +25,11 @@ public sealed class EvoSharedMemory : IDisposable
 
     View? _phys, _gfx, _stat;
     long _lastProcessCheck;
+    readonly Func<bool> _isGameRunning;
+
+    /// <param name="isGameRunning">Whether AC EVO runs; defaults to looking for the <see cref="ProcessName"/> process (tests pass their own).</param>
+    public EvoSharedMemory(Func<bool>? isGameRunning = null) =>
+        _isGameRunning = isGameRunning ?? (() => Process.GetProcessesByName(ProcessName).Length > 0);
 
     public bool IsOpen => _phys != null;
 
@@ -56,7 +61,7 @@ public sealed class EvoSharedMemory : IDisposable
         if (now - _lastProcessCheck >= 1000)
         {
             _lastProcessCheck = now;
-            if (Process.GetProcessesByName(ProcessName).Length == 0) { Dispose(); return false; }
+            if (!_isGameRunning()) { Dispose(); return false; }
         }
 
         View phys = _phys!, gfx = _gfx!, stat = _stat!;

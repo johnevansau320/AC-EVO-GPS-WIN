@@ -16,11 +16,20 @@ public sealed class RecordingWriter : IDisposable
     public RecordingWriter(string path)
     {
         bool exists = File.Exists(path) && new FileInfo(path).Length > 0;
+        bool cutOff = exists && LastByte(path) != (byte)'\n';
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
         if (dir != null) Directory.CreateDirectory(dir);
         var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
         _w = new StreamWriter(fs, new UTF8Encoding(false)) { AutoFlush = true };
         if (!exists) _w.WriteLine(Header);
+        else if (cutOff) _w.WriteLine(); // the last run was cut off mid-line: do not glue the next sample onto it
+    }
+
+    static int LastByte(string path)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        fs.Seek(-1, SeekOrigin.End);
+        return fs.ReadByte();
     }
 
     public void WriteSample(long utcMs, EvoSnapshot s, string? marker = null)

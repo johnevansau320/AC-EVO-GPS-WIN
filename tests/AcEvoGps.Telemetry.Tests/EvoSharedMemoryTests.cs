@@ -20,6 +20,44 @@ public class EvoSharedMemoryTests
         Assert.False(m.TryRead(out _));
     }
 
+    static FakeEvoMappings LiveMappings() => new(
+        new BlockBuilder(EvoLayout.PhysicsSize).Int(0, 5).Floats(420, 10, 1, 20, 12, 1, 20, 10, 1, 24, 12, 1, 24).Bytes,
+        new BlockBuilder(EvoLayout.GraphicsSize).Int(4, (int)EvoStatus.Live).Bytes,
+        new BlockBuilder(EvoLayout.StaticSize).Ascii(136, "eifel").Bytes);
+
+    [Fact]
+    public void TryOpen_refuses_mappings_kept_alive_after_the_game_exits()
+    {
+        if (GameRunning) return;
+        using var fake = LiveMappings();
+        using var m = new EvoSharedMemory(isGameRunning: () => false);
+
+        Assert.False(m.TryOpen());
+        Assert.False(m.IsOpen);
+    }
+
+    [Fact]
+    public void TryRead_stops_at_once_when_the_game_exits_after_open()
+    {
+        if (GameRunning) return;
+        using var fake = LiveMappings();
+        bool running = true;
+        using var m = new EvoSharedMemory(isGameRunning: () => running);
+
+        Assert.True(m.TryOpen());
+        Assert.True(m.TryRead(out var s));
+        Assert.Equal(new Vec3(11, 1, 22), s.Position);
+        Assert.Equal("eifel", s.Track);
+
+        running = false;
+        var sw = Stopwatch.StartNew();
+        while (m.TryRead(out _) && sw.ElapsedMilliseconds < 3000) Thread.Sleep(50);
+
+        Assert.False(m.IsOpen);
+        Assert.InRange(sw.ElapsedMilliseconds, 0, 1500);
+        Assert.False(m.TryOpen()); // and a fresh attach is refused while the game is gone
+    }
+
     [Fact]
     public void TryOpen_never_creates_the_mapping()
     {
