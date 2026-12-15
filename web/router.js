@@ -1,5 +1,5 @@
 'use strict';
-/* Directed-edge A* over the road network, snapping and the main-network filter (port of Router.kt). */
+/* Directed-edge A* over the road network, snapping and the main-network filter (port of src/AcEvoGps.App/Router.cs). */
 
 const ROUTE_MODES = [
   { key: 'FASTEST', label: 'Fastest', short: 'Fast', factors: [1, 1, 1, 1], junctionExtra: 0,
@@ -7,6 +7,7 @@ const ROUTE_MODES = [
   { key: 'SCENIC', label: 'Scenic', short: 'Scenic', factors: [0.8, 0.8, 1.6, 2.8], junctionExtra: 0,
     help: 'Scenic: prefers small roads' },
 ];
+ROUTE_MODES.byKey = (k) => ROUTE_MODES.find((m) => m.key === k) || ROUTE_MODES[0];
 const JUNCTION_PENALTY_S = 3;
 const HIDDEN_FACTOR = 14;
 
@@ -72,8 +73,12 @@ class Router {
     }
     this.inMain = new Uint8Array(n);
     this.edgeW = new Float32Array(ec);
-    this.blocked = new Uint8Array(ec);
+    this.blocked = new Uint8Array(ec);   // = avoided points + blocked ways
+    this.avoided = new Uint8Array(ec);
+    this.blockedWays = new Set();
     this.minFactor = 1; this.junctionExtra = 0;
+    this.maxSpeedMps = 110 / 3.6;
+    for (let e = 0; e < ec; e++) this.maxSpeedMps = Math.max(this.maxSpeedMps, map.eSpeed[e] / 3.6);
     this.gStamp = new Int32Array(ec * 2); this.gVal = new Float32Array(ec * 2);
     this.prev = new Int32Array(ec * 2); this.closed = new Int32Array(ec * 2);
     this.gen = 0;
@@ -98,10 +103,20 @@ class Router {
     this.junctionExtra = this._mode.junctionExtra;
   }
 
+  /** Roads the game does not let you drive (OSM way ids): never routed. Kept when the avoided points change. */
+  setBlockedWays(wayIds) {
+    this.blockedWays = new Set(wayIds);
+    this.updateBlocked();
+  }
+  updateBlocked() {
+    const m = this.map;
+    for (let e = 0; e < m.edgeCount; e++) this.blocked[e] = this.avoided[e] || this.blockedWays.has(m.eWayId[e]) ? 1 : 0;
+  }
+
   /** Marks every road within ~25 m of each {x,z} point as forbidden for routing. */
   setAvoid(points) {
     const m = this.map;
-    this.blocked.fill(0);
+    this.avoided.fill(0);
     for (const { x, z } of points) {
       m.queryEdges(x, z, 30, (e) => {
         if (m.eJid[e] !== 0) return;
@@ -109,10 +124,19 @@ class Router {
           const x0 = m.ptX[p], z0 = m.ptZ[p], dx = m.ptX[p + 1] - x0, dz = m.ptZ[p + 1] - z0;
           const l2 = dx * dx + dz * dz;
           const t = l2 > 1e-6 ? Math.min(1, Math.max(0, ((x - x0) * dx + (z - z0) * dz) / l2)) : 0;
-          if (Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < 25) { this.blocked[e] = 1; break; }
+          if (Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < 25) { this.avoided[e] = 1; break; }
         }
       });
     }
+    this.updateBlocked();
+  }
+
+  /** The posted speed limit (km/h) of the road at (x, z) in the direction of travel: only an OSM-tagged limit on a road within 20 m counts; 0 when there is none. */
+  speedLimitAt(x, z, headingRad) {
+    const s = this.snap(x, z, headingRad, 20);
+    if (!s || s.dist > 20) return 0;
+    const e = s.de >> 1;
+    return this.map.isSpeedTagged(e) ? this.map.eSpeed[e] : 0;
   }
 
   edgeSeconds(de) {
@@ -240,7 +264,7 @@ class Router {
     const m = this.map;
     const gen = ++this.gen;
     const dx = m.nodeX[destNode], dz = m.nodeZ[destNode];
-    const vmax = 110 / 3.6 / this.minFactor;
+    const vmax = this.maxSpeedMps / this.minFactor;   // the fastest road at its cheapest: keeps the A* estimate admissible
     const heap = new Heap();
     const startE = startDe >> 1;
     const startCost = this.edgeCost(startDe) * Math.min(1, Math.max(0, remainingM / m.eLen[startE]));
@@ -276,4 +300,32 @@ class Router {
     for (let k = 1; k < list.length; k++) len += m.eLen[list[k] >> 1];
     return { edges: Int32Array.from(list), lengthM: len, timeS: this.gVal[goal] };
   }
+}
+
+// ---------------------------------------------------------------------------- map frame -> WGS84 --
+// The inverse of plan 2's frame (map x east, z south, metres from (e0, n0) in UTM zone 32N), with Krüger's series to third order in n
+// (a port of src/AcEvoGps.Calibration/Utm32.cs ToLatLon). Used for the not drivable list, which stores positions as lat/lon.
+const UTM32 = (() => {
+  const A0 = 6378137.0, F = 1 / 298.257223563, n = F / (2 - F);
+  const A = A0 / (1 + n) * (1 + n * n / 4 + Math.pow(n, 4) / 64);
+  return {
+    K0: 0.9996, E0: 500000.0, LON0: 9.0 * Math.PI / 180, A,
+    beta: [n / 2 - 2 * n * n / 3 + 37 * n * n * n / 96, n * n / 48 + n * n * n / 15, 17 * n * n * n / 480],
+    delta: [2 * n - 2 * n * n / 3 - 2 * n * n * n, 7 * n * n / 3 - 8 * n * n * n / 5, 56 * n * n * n / 15],
+  };
+})();
+/** [lat, lon] in degrees of map point (x, z) in the frame {e0, n0}. */
+function frameToLatLon(frame, x, z) {
+  const U = UTM32, E = x + frame.e0, N = frame.n0 - z;
+  const xi = N / (U.K0 * U.A), eta = (E - U.E0) / (U.K0 * U.A);
+  let xiP = xi, etaP = eta;
+  for (let j = 1; j <= 3; j++) {
+    xiP -= U.beta[j - 1] * Math.sin(2 * j * xi) * Math.cosh(2 * j * eta);
+    etaP -= U.beta[j - 1] * Math.cos(2 * j * xi) * Math.sinh(2 * j * eta);
+  }
+  const chi = Math.asin(Math.sin(xiP) / Math.cosh(etaP));
+  let phi = chi;
+  for (let j = 1; j <= 3; j++) phi += U.delta[j - 1] * Math.sin(2 * j * chi);
+  const lon = U.LON0 + Math.atan2(Math.sinh(etaP), Math.cos(xiP));
+  return [phi * 180 / Math.PI, lon * 180 / Math.PI];
 }

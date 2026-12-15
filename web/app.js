@@ -19,6 +19,8 @@ let resume = null; // {x,z,name,stops} while a POI detour is active
 let waypoints = [];
 let afterM = 0, afterS = 0, startLabel = 'Start';
 let avoidPoints = ls.get('avoid', []);
+// roads the user marked as not drivable in the game: the camelCase shape of the Windows app's NotDrivable.Entry, so the lists can be merged
+let notDrivable = (() => { const l = ls.get('notDrivable', []); return Array.isArray(l) ? l.filter((e) => e && Number.isFinite(e.wayId)) : []; })();
 let routeRemainingM = -1, routeEtaS = -1, paceRatio = 1, lastPaceMs = 0, lastNextText = '';
 let routing = false, lastReroute = 0, place = '', lastPlaceCheck = 0;
 let driveBase = 0, driveMs = 0, driveMaxKmh = 0, lastDriveMs = 0;
@@ -149,6 +151,7 @@ async function loadMap() {
     const rt = new Router(m);
     rt.mode = routeMode;
     rt.setAvoid(avoidPoints);
+    rt.setBlockedWays(notDrivable.map((e) => e.wayId));
     map = m; router = rt; nav = new Navigator(m, rt);
     mapView.map = m;
     setBannerMessage(null);
@@ -459,17 +462,45 @@ function avoidRoadAt(x, z) {
   toast('Avoiding the road here (' + avoidPoints.length + ' avoided in total)');
   voice.say('Avoiding that road'); rerouteForModeChange();
 }
+/** The road at (x, z) cannot be driven in the game (a gate, a closed track, a road the game lacks): never route on it again. */
+function markNotDrivable(x, z) {
+  const r = router, m = map;
+  if (!r || !m) return;
+  const snap = r.snap(x, z, null, 30);
+  if (!snap) { toast('There is no road here'); return; }
+  const e = snap.de >> 1, wayId = m.eWayId[e], text = m.roadText(e);
+  const [lat, lon] = frameToLatLon(m.frame, x, z);
+  if (!notDrivable.some((n) => n.wayId === wayId)) {
+    notDrivable.push({ wayId, lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6, note: text || '' });
+    ls.set('notDrivable', notDrivable);
+  }
+  r.setBlockedWays(notDrivable.map((n) => n.wayId));
+  toast('Marked as not drivable: ' + (text || 'this road') + ' (' + notDrivable.length + ' in total)');
+  voice.say('Marked as not drivable');
+  rerouteForModeChange();
+}
+function clearNotDrivable() {
+  notDrivable = []; ls.set('notDrivable', []);
+  if (router) router.setBlockedWays([]);
+  toast('Not drivable roads cleared'); rerouteForModeChange();
+}
+function exportNotDrivable() {
+  if (!notDrivable.length) { toast('No roads are marked as not drivable'); return; }
+  downloadText('not-drivable.json', JSON.stringify(notDrivable, null, 2));
+  toast('Exported ' + notDrivable.length + ' roads');
+}
 function clearAvoid() { avoidPoints = []; ls.set('avoid', []); if (router) router.setAvoid([]); toast('Avoided roads cleared'); rerouteForModeChange(); }
 mapView.onLongPress = (x, z) => {
   if (mapView.planMode) { planPointMenu(x, z); return; }
   const canStop = hasDest && nav && nav.active;
-  const items = canStop ? ['Navigate here', 'Add as waypoint', 'Avoid road here'] : ['Navigate here', 'Avoid road here'];
+  const items = canStop ? ['Navigate here', 'Add as waypoint', 'Avoid road here', 'Not drivable in the game'] : ['Navigate here', 'Avoid road here', 'Not drivable in the game'];
   modal({
     title: 'This point on the map', items, buttons: [{ label: 'Cancel' }],
     onItem: (i) => {
       const it = items[i];
       if (it === 'Navigate here') computeRoute(x, z, 'Selected point', { announce: true });
       else if (it === 'Add as waypoint') addWaypoint(x, z, 'Selected point');
+      else if (it === 'Not drivable in the game') markNotDrivable(x, z);
       else avoidRoadAt(x, z);
     },
   });
@@ -605,6 +636,10 @@ function showSettings() {
       });
       const clr = document.createElement('button'); clr.className = 'inline'; clr.textContent = 'Clear avoided roads (' + avoidPoints.length + ')';
       clr.onclick = () => { clearAvoid(); clr.textContent = 'Clear avoided roads (0)'; }; body.appendChild(clr);
+      const nd = document.createElement('div'); nd.style.marginTop = '8px'; nd.textContent = 'Not drivable roads: ' + notDrivable.length; body.appendChild(nd);
+      const ndx = document.createElement('button'); ndx.className = 'inline'; ndx.textContent = 'Export'; ndx.onclick = exportNotDrivable; body.appendChild(ndx);
+      const ndc = document.createElement('button'); ndc.className = 'inline'; ndc.textContent = 'Clear';
+      ndc.onclick = () => { clearNotDrivable(); nd.textContent = 'Not drivable roads: 0'; }; body.appendChild(ndc);
       h('Voice');
       const vl = document.createElement('label'); vl.innerHTML = '<input type="checkbox" id="setVoice"' + (voice.enabled ? ' checked' : '') + '> Voice guidance'; body.appendChild(vl);
       ['Speak on this device', 'Speak on the PC (headset, via the Windows app)', 'Speak on both'].forEach((t, i) => {
