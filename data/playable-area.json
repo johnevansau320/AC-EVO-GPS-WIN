@@ -1,0 +1,10 @@
+{
+  "provisional": true,
+  "note": "Bounding box only. Replace with the outline of the free-roam area (from the game's map, or from calibrated drive recordings) before release.",
+  "polygon": [
+    [50.30, 6.85],
+    [50.30, 7.05],
+    [50.42, 7.05],
+    [50.42, 6.85]
+  ]
+}
