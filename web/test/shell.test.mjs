@@ -41,7 +41,8 @@ test('Titles_say_ac_evo_gps', () => {
 test('Storage_failures_do_not_throw', () => {
   const { ls } = load(indexScripts(), ['ls'], { localStorage: memoryStorage(true) });
   ls.set('x', 1);
-  assert.equal(ls.get('x', 5), 5);
+  assert.equal(ls.get('x', 5), 1, 'kept for the session');
+  assert.equal(ls.get('y', 5), 5);
 });
 
 test('Settings_are_kept_under_the_acevogps_prefix', () => {

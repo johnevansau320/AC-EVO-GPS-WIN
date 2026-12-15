@@ -3,9 +3,20 @@
 
 const $ = (id) => document.getElementById(id);
 // Settings and trips live in localStorage under "acevogps."; where storage is refused (private browsing) they last for the session only.
+// Every value is also kept in memory (as JSON, so each get is a fresh copy, as from storage).
+const lsMemory = new Map();
 const ls = {
-  get(k, d) { try { const v = localStorage.getItem('acevogps.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('acevogps.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
+  get(k, d) {
+    try {
+      const v = lsMemory.has(k) ? lsMemory.get(k) : localStorage.getItem('acevogps.' + k);
+      return v === null || v === undefined ? d : JSON.parse(v);
+    } catch (e) { return d; }
+  },
+  set(k, v) {
+    const json = JSON.stringify(v);
+    lsMemory.set(k, json);
+    try { localStorage.setItem('acevogps.' + k, json); } catch (e) { /* private mode: kept for this session */ }
+  },
 };
 const fmt = (v, d = 0) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -23,6 +34,7 @@ let avoidPoints = ls.get('avoid', []);
 // roads the user marked as not drivable in the game: the camelCase shape of the Windows app's NotDrivable.Entry, so the lists can be merged
 let notDrivable = (() => { const l = ls.get('notDrivable', []); return Array.isArray(l) ? l.filter((e) => e && Number.isFinite(e.wayId)) : []; })();
 let routeRemainingM = -1, routeEtaS = -1, paceRatio = 1, lastPaceMs = 0, lastNextText = '';
+let pendingReroute = false;   // a reroute that could not run (no driving position, or a map reload): done once guidance runs again
 let routing = false, lastReroute = 0, place = '', lastPlaceCheck = 0;
 let driveBase = 0, driveMs = 0, driveMaxKmh = 0, lastDriveMs = 0;
 let tripOpen = false, statusMsg = '';
@@ -153,6 +165,7 @@ async function loadMap(quiet = false) {
     const version = await servedMapVersion();
     if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot read the map. It needs Safari / iPadOS 16.4 or later, or a current Chrome, Edge or Firefox.');
     const r = await fetch('/map.bin', { cache: 'no-cache' });
+    if (r.status === 404) throw new Error('No map is installed in AC EVO GPS on the PC yet');
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const total = parseInt(r.headers.get('Content-Length') || '0', 10);
     const reader = r.body.getReader(), chunks = [];
@@ -177,6 +190,7 @@ async function loadMap(quiet = false) {
     if (quiet) return false;   // a failed update keeps the map in use; the next check tries again
     mapView.emptyText = 'No map';
     setBannerMessage('Could not load the map: ' + (e.message || e));
+    if (!map) setTimeout(() => { if (!map) loadMap(); }, 10000);   // no map yet (none installed, or the PC restarted): try again
     return false;
   }
 }
@@ -189,6 +203,7 @@ function useMap(m) {
   rt.setAvoid(avoidPoints);
   rt.setBlockedWays(notDrivable.map((e) => e.wayId));
   map = m; router = rt; nav = new Navigator(m, rt); search = new PlaceSearch(m); raceway = new RacewayDetector(m, rt);
+  if (hasDest) pendingReroute = true;   // the old route's edges mean nothing on this map: route again to the same place
   mapView.map = m;
   const ns = m.nordschleife;   // until the car has a position, show the map around the Nürburgring
   mapView.showOverview(ns ? ns.x : 0, ns ? ns.z : 0);
@@ -233,9 +248,10 @@ function onCar(s) {
   car = s;
   const now = performance.now();
   const driving = s.status === 'driving' && s.hasPosition;
-  if (driving) motion.update(s, now);
+  // the first position counts even while paused (the page opened with the game paused): after that only driving moves it
+  if (driving || (s.hasPosition && !motion.haveFix)) motion.update(s, now);
   const hadFix = mapView.hasFix;
-  mapView.hasFix = s.hasPosition;
+  mapView.hasFix = s.hasPosition && motion.haveFix;
   if (hadFix && !s.hasPosition && map) mapView.showOverview(motion.x, motion.z);   // the game stopped: keep showing the map there
   mapView.speedKmh = s.speedKmh;
   const gs = gate.update(s.status, driving && !!raceway && raceway.onRaceway(motion.x, motion.z), now);
@@ -248,9 +264,10 @@ function onCar(s) {
   trackDrive(s, now);
   if (tripOpen) updateTrip();
   if (driving) updatePlace(now);
-  if (gs === 'guide' && s.hasPosition) navTick();   // held: the route stays as it is, nothing is said and nothing counts as off route
+  if (gs === 'guide' && hasCarPosition() && pendingReroute && hasDest && !routing) computeRoute(destX, destZ, destName, { reroute: true });
+  if (gs === 'guide' && hasCarPosition()) navTick();   // held: the route stays as it is, nothing is said and nothing counts as off route
 }
-const hasCarPosition = () => !!(car && car.hasPosition);
+const hasCarPosition = () => !!(car && car.hasPosition && motion.haveFix);
 
 // ------------------------------------------------------------------------- navigation --
 function navTick() {
@@ -334,9 +351,14 @@ function cancelRoute() {
 function computeRoute(x, z, name, opts = {}) {
   const r = router, n = nav, m = map;
   if (!r || !n || !m) { toast('Map not loaded yet'); return; }
-  if (!hasCarPosition()) { toast(noPositionText(car && car.status)); return; }
-  if (routing) return;
+  if (!hasCarPosition()) {
+    if (opts.reroute) pendingReroute = true;   // said nothing: it is done when the car has a position again
+    else toast(noPositionText(car && car.status));
+    return;
+  }
+  if (routing) { if (opts.reroute) pendingReroute = true; return; }
   routing = true;
+  if (opts.reroute) pendingReroute = false;
   if (!opts.reroute) {
     if (opts.isPoi) {
       if (hasDest && !destIsPoi) resume = { x: destX, z: destZ, name: destName, stops: waypoints.slice() };

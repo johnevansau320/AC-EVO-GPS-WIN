@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { load, indexScripts, run } from './load.mjs';
+import { load, indexScripts, run, memoryStorage } from './load.mjs';
 import { bin } from './fixture.mjs';
 
 const tick = () => new Promise((r) => setTimeout(r, 2));
@@ -37,4 +37,76 @@ test('Map_version_change_reloads_the_map', async () => {
   assert.equal(mapLoads, 2);
   assert.notEqual(run(g, 'map'), before, 'the new map is in use');
   assert.deepEqual(JSON.parse(JSON.stringify(routes)), [[-3000, 0, 'Adenau', { reroute: true }]], 'rerouted to the same place');
+});
+
+/** The page with the fixture map in use (no download), real short timers, and toasts and speech recorded. */
+async function pageWithMap(extra = {}) {
+  const { MapData } = load(['units.js', 'mapdata.js'], ['MapData']);
+  const g = load(indexScripts(), [], { setTimeout: (f, ms) => (ms <= 50 ? setTimeout(f, 0) : 0), ...extra });
+  g.__ctx.__m = await MapData.load(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
+  const toasts = [], said = [];
+  g.__ctx.__t = toasts; g.__ctx.__s = said;
+  run(g, 'useMap(__m); toast = (t) => __t.push(t); voice.say = (t) => __s.push(t)');
+  return { g, toasts, said };
+}
+const carAt = (status, x, z) => ({ connected: status !== 'notRunning', paused: status === 'paused', status, hasPosition: status === 'driving' || status === 'paused',
+  x, y: 0, z, reportedHeadingDeg: 0, speedKmh: status === 'driving' ? 50 : 0, speedLimitKmh: 0 });
+
+test('A_map_reload_while_held_reroutes_once_driving', async () => {
+  const { g } = await pageWithMap();
+  g.__ctx.__c = carAt('driving', 0, 400);
+  run(g, 'onCar(__c)');
+  run(g, "computeRoute(-3000, 0, 'Adenau', {})");
+  await until(() => run(g, 'nav.active'), 'the first route');
+  g.__ctx.__c = carAt('paused', 0, 400);
+  run(g, 'onCar(__c); useMap(__m)');        // the map is reloaded (update, or Save + reload) while the game is paused
+  assert.equal(run(g, 'nav.active'), false);
+  g.__ctx.__c = carAt('driving', 0, 390);
+  run(g, 'onCar(__c)');
+  await until(() => run(g, 'nav.active'), 'the route on the new map');
+  assert.equal(run(g, 'destName'), 'Adenau');
+});
+
+test('A_reroute_without_a_position_waits_quietly', async () => {
+  const { g, toasts } = await pageWithMap();
+  run(g, "hasDest = true; destX = -3000; destZ = 0; destName = 'Adenau'");
+  run(g, "computeRoute(-3000, 0, 'Adenau', { reroute: true })");
+  assert.deepEqual(toasts, [], 'nothing to tell: it waits for the car');
+  g.__ctx.__c = carAt('driving', 0, 400);
+  run(g, 'onCar(__c)');
+  await until(() => run(g, 'nav.active'), 'the route once there is a position');
+});
+
+test('Trips_are_kept_for_the_session_in_private_browsing', async () => {
+  const g = load(indexScripts(), [], { localStorage: memoryStorage(true) });
+  run(g, "ls.set('trips', [{ name: 'T', mode: 'FASTEST', start: null, dest: { x: 1, z: 2, name: 'D' }, stops: [], len: 0 }])");
+  assert.equal(run(g, 'loadTrips().length'), 1);
+  assert.equal(run(g, "loadTrips()[0].name"), 'T');
+  run(g, "loadTrips()[0].name = 'changed'");
+  assert.equal(run(g, "loadTrips()[0].name"), 'T', 'a copy each time, as from storage');
+});
+
+test('Opening_the_page_while_paused_uses_the_real_position', async () => {
+  const { g } = await pageWithMap();
+  g.__ctx.__c = carAt('paused', 500, 0);
+  run(g, 'onCar(__c)');
+  assert.equal(run(g, 'motion.x'), 500); assert.equal(run(g, 'motion.z'), 0);
+  assert.equal(run(g, 'hasCarPosition()'), true);
+  assert.equal(run(g, 'mapView.hasFix'), true);
+});
+
+test('A_failed_first_map_load_is_tried_again', async () => {
+  let served = false;
+  const retries = [];
+  const fetch = async (url) => {
+    if (url === '/info') return new Response(JSON.stringify({ mapVersion: served ? 'v1' : null }));
+    if (url === '/map.bin') return served ? new Response(bin) : new Response('no map', { status: 404 });
+    return new Response('{}', { status: 503 });
+  };
+  const g = load(indexScripts(), [], { fetch, setTimeout: (f, ms) => (ms === 10000 ? retries.push(f) : ms <= 50 ? setTimeout(f, 0) : 0) });
+  await until(() => retries.length === 1, 'a retry');
+  assert.match(run(g, 'bannerMsg'), /No map is installed in AC EVO GPS on the PC yet/);
+  served = true;
+  retries[0]();
+  await until(() => run(g, '!!map'), 'the map');
 });
