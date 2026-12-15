@@ -157,9 +157,10 @@ public static class Dlg
     }
 
     /// <summary>City search with a live filter; picking calls onPick(city).</summary>
-    public static void Search(Window owner, string title, IReadOnlyList<City> all, Action<City> onPick)
+    /// <summary>Type an address, street, town or place; the hits update as you type. Enter picks the first.</summary>
+    public static void Search(Window owner, string title, PlaceSearch search, Action<SearchHit> onPick)
     {
-        var w = Make(owner, title, 480);
+        var w = Make(owner, title, 520);
         w.Height = Math.Min(600, owner.ActualHeight - 60); w.SizeToContent = SizeToContent.Manual;
         var root = new DockPanel();
         var row = ButtonRow(w, new (string, Action?, bool)[] { ("Cancel", null, false) });
@@ -168,13 +169,13 @@ public static class Dlg
         DockPanel.SetDock(tb, Dock.Top); root.Children.Add(tb);
         var list = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Brushes.White, FontSize = 15, Margin = new Thickness(8, 0, 8, 0) };
         root.Children.Add(list);
-        List<City> shown = all.ToList();
+        IReadOnlyList<SearchHit> shown = Array.Empty<SearchHit>();
         void Refresh()
         {
-            string key = City.Normalize(tb.Text.Trim());
-            shown = key.Length == 0 ? all.ToList() : all.Where(c => c.Key.Contains(key)).OrderBy(c => c.Key.StartsWith(key) ? 0 : 1).ToList();
+            shown = search.Find(tb.Text, 50);
             list.Items.Clear();
-            foreach (var c in shown.Take(200)) list.Items.Add(new ListBoxItem { Content = new TextBlock { Text = c.Name, Padding = new Thickness(8, 6, 8, 6) }, Foreground = Brushes.White });
+            foreach (var h in shown)
+                list.Items.Add(new ListBoxItem { Content = new TextBlock { Text = h.Title + "  —  " + h.Subtitle, Padding = new Thickness(8, 6, 8, 6), TextTrimming = TextTrimming.CharacterEllipsis }, Foreground = Brushes.White });
         }
         tb.TextChanged += (_, _) => Refresh();
         void Choose(int idx) { if (idx < 0 || idx >= shown.Count) return; var c = shown[idx]; w.Tag = new Action(() => onPick(c)); w.Close(); }

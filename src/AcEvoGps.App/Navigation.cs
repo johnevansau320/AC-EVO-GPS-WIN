@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         notDrivable = new UserNotDrivable(Path.Combine(AppSettings.DataDir, "not-drivable.user.json"));
         rt.SetBlockedWays(notDrivable.WayIds);
         CancelRoute();
-        map = m; router = rt; nav = new Navigator(m, rt);
+        map = m; router = rt; nav = new Navigator(m, rt); search = new PlaceSearch(m);
         activeCal = mapStore.ActiveCalibration();
         mapView.Map = m;
         var centre = m.Nordschleife?.Pos;   // until the car has a position, show the map around the Nürburgring
@@ -454,18 +454,28 @@ public sealed partial class MainWindow
         });
     }
 
+    PlaceSearch? search;
+
+    /// <summary>Routes to the Nordschleife (the Touristenfahrten entry): a destination only, the route never runs along the circuit.</summary>
+    void RouteToNordschleife()
+    {
+        var ns = map?.Nordschleife;
+        if (ns == null) { Toast("Map not loaded yet"); return; }
+        ComputeRoute((float)ns.Pos.X, (float)ns.Pos.Y, "Nordschleife", announce: true);
+    }
+
     void ShowSearch(bool asWaypoint)
     {
-        if (map == null) { Toast("Map not loaded yet"); return; }
-        Dlg.Search(this, asWaypoint ? "Add waypoint" : "Navigate to", map.Cities, c =>
+        if (search == null) { Toast("Map not loaded yet"); return; }
+        Dlg.Search(this, asWaypoint ? "Add waypoint" : "Navigate to", search, h =>
         {
-            if (asWaypoint) AddWaypoint(c.X, c.Z, c.Name);
+            if (asWaypoint) AddWaypoint(h.X, h.Z, h.Title);
             else if (hasDest && nav?.Active == true)
-                Dlg.Pick(this, c.Name, new[] { "Add as waypoint", "New destination (replace route)" }, k =>
+                Dlg.Pick(this, h.Title, new[] { "Add as waypoint", "New destination (replace route)" }, k =>
                 {
-                    if (k == 0) AddWaypoint(c.X, c.Z, c.Name); else ComputeRoute(c.X, c.Z, c.Name, announce: true);
+                    if (k == 0) AddWaypoint(h.X, h.Z, h.Title); else ComputeRoute(h.X, h.Z, h.Title, announce: true);
                 });
-            else ComputeRoute(c.X, c.Z, c.Name, announce: true);
+            else ComputeRoute(h.X, h.Z, h.Title, announce: true);
         });
     }
 

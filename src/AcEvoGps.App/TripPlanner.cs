@@ -92,8 +92,8 @@ public sealed partial class MainWindow
 
     void PickPlace(string title, Action<StopPoint> pick)
     {
-        if (map == null) return;
-        Dlg.Search(this, title, map.Cities, c => pick(new StopPoint { X = c.X, Z = c.Z, Name = c.Name }));
+        if (search == null) return;
+        Dlg.Search(this, title, search, h => pick(new StopPoint { X = h.X, Z = h.Z, Name = h.Title }));
     }
 
     bool HaveCarFix => car?.HasPosition == true && (motion.X != 0 || motion.Z != 0);
@@ -102,14 +102,14 @@ public sealed partial class MainWindow
 
     void StartOptions()
     {
-        var items = new List<string> { "Search for a city…" };
+        var items = new List<string> { "Search for a place…" };
         if (HaveCarFix) items.Add("Use my current position");
         if (plan.Start != null) items.Add("Clear the start");
         Dlg.Pick(this, "Start of the trip", items, i =>
         {
             switch (items[i])
             {
-                case "Search for a city…": PickPlace("Start of the trip", c => { plan.Start = c; plan.LengthM = -1; }); break;
+                case "Search for a place…": PickPlace("Start of the trip", c => { plan.Start = c; plan.LengthM = -1; }); break;
                 case "Use my current position": plan.Start = MyPosition(); plan.LengthM = -1; break;
                 default: plan.Start = null; plan.LengthM = -1; break;
             }
@@ -119,7 +119,7 @@ public sealed partial class MainWindow
 
     void DestOptions()
     {
-        var items = new List<string> { "Search for a city…" };
+        var items = new List<string> { "Search for a place…" };
         if (plan.Dest != null) items.Add("Clear the destination");
         Dlg.Pick(this, "Destination", items, i =>
         {

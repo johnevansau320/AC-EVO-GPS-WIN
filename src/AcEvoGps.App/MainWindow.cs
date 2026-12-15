@@ -223,6 +223,7 @@ public sealed partial class MainWindow : Window
         Add(tripBtn, ToggleTrip);
         menu.Children.Add(new Border { Height = 8 });
         Add(Ui.Button("Search", 210, 62, null, 36), () => ShowSearch(false));
+        Add(Ui.Button("Nordschleife", 210, 62, null, 32), RouteToNordschleife);
         Add(Ui.Button("Stops", 210, 62, null, 36), ShowStops);
         Add(Ui.Button("Trips", 210, 62, null, 36), ShowTrips);
         Add(Ui.Button("Plan", 210, 62, null, 36), ShowPlanner);
