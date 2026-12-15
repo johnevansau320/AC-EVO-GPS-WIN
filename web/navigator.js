@@ -1,11 +1,11 @@
 'use strict';
-/* Follows a route: maneuvers, lane guidance, progress and spoken prompts (port of Navigator.kt). */
+/* Follows a route: maneuvers, lane guidance, progress and spoken prompts (port of src/AcEvoGps.App/Navigator.cs). */
 
 const Turn = {
   KEEP_LEFT: 'KEEP_LEFT', KEEP_RIGHT: 'KEEP_RIGHT', BEAR_LEFT: 'BEAR_LEFT', BEAR_RIGHT: 'BEAR_RIGHT',
   TURN_LEFT: 'TURN_LEFT', TURN_RIGHT: 'TURN_RIGHT', UTURN: 'UTURN', ROUNDABOUT: 'ROUNDABOUT', ARRIVE: 'ARRIVE',
 };
-const OFF_ROUTE_M = 45;
+const OFF_ROUTE_M = 45, OFF_ROUTE_AFTER_MS = 2000;
 
 class Navigator {
   constructor(map, router) {
@@ -29,7 +29,7 @@ class Navigator {
   clear() {
     this.route = new Int32Array(0); this.cum = new Float32Array(0); this.secs = new Float32Array(0);
     this.maneuvers = []; this.laneHints = []; this.stage = [];
-    this.idx = 0; this.progress = 0; this.offCount = 0;
+    this.idx = 0; this.progress = 0; this.offSince = -1; // when the car left the route (ms), -1 while on it
   }
 
   /** remainingM = how much of the first edge was still ahead when the route was computed. */
@@ -47,7 +47,7 @@ class Navigator {
     }
     this.idx = 0;
     this.progress = m.eLen[this.route[0] >> 1] - remainingM;
-    this.offCount = 0;
+    this.offSince = -1;
     this.maneuvers = this.buildManeuvers();
     this.assignTowards();
     if (!reroute) this.memo.clear();
@@ -126,16 +126,6 @@ class Navigator {
     return result;
   }
 
-  // Does traffic go round this roundabout prefab clockwise? The paths through it get longer exit by exit, so when their lengths line up with
-  // the exits taken in one direction, that is the answer; otherwise counter-clockwise (the Nürburgring area drives on the right).
-  clockwise(entry, alts) {
-    const m = this.map, ids = (l) => l.map((a) => a[0]).join(',');
-    const byLen = ids(alts.slice().sort((a, b) => m.eLen[a[0] >> 1] - m.eLen[b[0] >> 1]));
-    if (byLen === ids(alts.slice().sort((a, b) => a[1] - b[1]))) return true;
-    if (byLen === ids(alts.slice().sort((a, b) => b[1] - a[1]))) return false;
-    return false; // Germany drives on the right: counter-clockwise
-  }
-
   // ------------------------------------------------------- roundabouts made of ordinary roads --
   // Many roundabouts are not one prefab: they are a ring of short curved road pieces (and small junction pieces) that the router sees as a
   // closed loop of directed edges: at most 14 edges, 80 to 260 m around, curving the same way for about one full turn.
@@ -211,9 +201,25 @@ class Navigator {
     const m = this.map, r = this.router, route = this.route, cum = this.cum;
     const out = [], hints = [];
     const n = route.length;
-    // roundabouts built from ordinary road pieces: one instruction for the whole ring, nothing for the pieces inside it
+    const mv0 = (turn, atM, exitNo, angleDeg, x, z, jid, onto) => ({ turn, atM, exitNo, angleDeg, x, z, jid, onto, towards: null, lanes: null, exit: false });
+    // roundabouts: one instruction for the whole ring, nothing for the pieces inside it. The map marks OSM roundabouts (a junction id
+    // shared by the ring's edges); rings of ordinary road pieces are found by their shape.
     const inRing = new Array(n).fill(false);
+    for (let k = 1; k < n - 1; k++) {
+      const rj = m.eJid[route[k] >> 1];
+      if (rj === 0 || !m.roundabouts.has(rj)) continue;
+      let k1 = k;
+      while (k1 + 1 < n && m.eJid[route[k1 + 1] >> 1] === rj) k1++;
+      if (k1 >= n - 1) break;   // the route ends on the ring
+      let count = 0;
+      for (let q = k; q <= k1; q++) if (q === k1 || r.outCount(m.deTo(route[q])) >= 2) count++;   // exits passed, then the one taken
+      for (let q = k; q <= k1; q++) inRing[q] = true;
+      const ang = this.degDiff(this.tangent(route[k1 + 1], false), this.tangent(route[k - 1], true));
+      out.push(mv0(Turn.ROUNDABOUT, cum[k], Math.max(1, count), ang, m.deX(route[k], 0), m.deZ(route[k], 0), rj, this.ontoText(route[k - 1], route[k1 + 1])));
+      k = k1;
+    }
     for (const { k0, k1, ring } of this.ringSpans()) {
+      if (inRing[k0] || inRing[k1]) continue;
       const k0e = k0 - 1 >= 1 && m.eJid[route[k0 - 1] >> 1] !== 0 && !ring.set.has(route[k0 - 1]) ? k0 - 1 : k0;
       const k1e = k1 + 1 < n - 1 && m.eJid[route[k1 + 1] >> 1] !== 0 && !ring.set.has(route[k1 + 1]) ? k1 + 1 : k1;
       const idx0 = ring.edges.indexOf(route[k0]);
@@ -225,18 +231,30 @@ class Navigator {
       }
       for (let q = k0e; q <= k1e; q++) inRing[q] = true;
       const ang = this.degDiff(this.tangent(route[k1e], true), this.tangent(route[k0e - 1], true));
-      out.push({ turn: Turn.ROUNDABOUT, atM: cum[k0e], exitNo: Math.max(1, count), angleDeg: ang, x: m.deX(route[k0e], 0), z: m.deZ(route[k0e], 0), towards: null, lanes: null });
+      out.push(mv0(Turn.ROUNDABOUT, cum[k0e], Math.max(1, count), ang, m.deX(route[k0e], 0), m.deZ(route[k0e], 0), 0,
+        k1e + 1 < n ? this.ontoText(route[k0e - 1], route[k1e + 1]) : null));
     }
-    for (let k = 1; k < n - 1; k++) {
+    for (let k = 1; k < n; k++) {
       if (inRing[k]) continue;
       const de = route[k], e = de >> 1, jid = m.eJid[e];
-      if (jid === 0) continue;
+      if (jid !== 0 && k === n - 1) continue;   // a junction path is never the last piece
+      if (inRing[k - 1] || (m.eJid[route[k - 1] >> 1] !== 0 && jid === 0)) continue;   // leaving a ring or a junction path: said already
       const entry = m.deFrom(de), cameFrom = m.deFrom(route[k - 1]);
       const alts = []; // [directed edge, signed turn angle]
-      for (let i = 0; i < r.outCount(entry); i++) {
-        const j = r.outAt(entry, i);
-        if (m.eJid[j >> 1] !== jid || m.deTo(j) === cameFrom) continue;
-        alts.push([j, this.degDiff(this.tangent(j, true), this.tangent(j, false))]);
+      if (jid === 0) {
+        // an OSM junction: a node where more than one road leads on (not back the way the car came)
+        const inH = this.tangent(route[k - 1], true);
+        for (let i = 0; i < r.outCount(entry); i++) {
+          const j = r.outAt(entry, i);
+          if ((j >> 1) === (route[k - 1] >> 1)) continue;
+          alts.push([j, this.degDiff(this.tangent(j, false), inH)]);
+        }
+      } else {
+        for (let i = 0; i < r.outCount(entry); i++) {
+          const j = r.outAt(entry, i);
+          if (m.eJid[j >> 1] !== jid || m.deTo(j) === cameFrom) continue;
+          alts.push([j, this.degDiff(this.tangent(j, true), this.tangent(j, false))]);
+        }
       }
       if (alts.length < 2) continue;
       const chosen = alts.find((a) => a[0] === de);
@@ -245,11 +263,12 @@ class Navigator {
       let straightest = alts[0];
       for (const a of alts) if (Math.abs(a[1]) < Math.abs(straightest[1])) straightest = a;
       const x = m.deX(de, 0), z = m.deZ(de, 0);
-      const mk = (turn, exitNo) => ({ turn, atM: cum[k], exitNo, angleDeg: angle, x, z, towards: null, lanes: null });
-      if (this.isRoundabout(jid, entry, alts)) {
-        const sorted = alts.slice().sort(this.clockwise(entry, alts) ? (a, b) => a[1] - b[1] : (a, b) => b[1] - a[1]);
-        const no = sorted.findIndex((a) => a[0] === de) + 1;
-        out.push(mk(Turn.ROUNDABOUT, no));
+      const after = jid === 0 ? de : (k + 1 < n ? route[k + 1] : de);   // the road taken: past the junction path, if there is one
+      const onto = this.ontoText(route[k - 1], after);
+      const mk = (turn, exitNo) => mv0(turn, cum[k], exitNo, angle, x, z, jid, onto);
+      if (jid !== 0 && this.isRoundabout(jid, entry, alts)) {
+        const sorted = alts.slice().sort((a, b) => b[1] - a[1]);   // right-hand traffic: counter-clockwise, the rightmost exit first
+        out.push(mk(Turn.ROUNDABOUT, sorted.findIndex((a) => a[0] === de) + 1));
         continue;
       }
       const a = Math.abs(angle), right = angle > 0;
@@ -272,9 +291,15 @@ class Navigator {
     }
     out.sort((p, q) => p.atM - q.atM);
     const last = route[n - 1], cnt = m.deCount(last);
-    out.push({ turn: Turn.ARRIVE, atM: cum[n], exitNo: 0, angleDeg: 0, x: m.deX(last, cnt - 1), z: m.deZ(last, cnt - 1), towards: null, lanes: null });
+    out.push(mv0(Turn.ARRIVE, cum[n], 0, 0, m.deX(last, cnt - 1), m.deZ(last, cnt - 1), 0, null));
     this.laneHints = hints;
     return out;
+  }
+
+  /** The name of the road taken after a maneuver, when it differs from the road before it. */
+  ontoText(beforeDe, afterDe) {
+    const a = this.map.roadText(afterDe >> 1), b = this.map.roadText(beforeDe >> 1);
+    return a != null && a !== b ? a : null;
   }
 
   /** Lane arrows for the approach to junction path de, from the map's lane table (null when unknown). */
@@ -313,15 +338,18 @@ class Navigator {
       if (c.x > minX - 2000 && c.x < maxX + 2000 && c.z > minZ - 2000 && c.z < maxZ + 2000) cand.push(ci);
     }
     for (let k = 0; k < route.length; k++) {
-      const de = route[k], n = m.deCount(de), len = m.eLen[de >> 1];
-      for (let i = 0; i < n; i += 2) {
-        const x = m.deX(de, i), z = m.deZ(de, i);
+      const de = route[k], n = m.deCount(de);
+      let along = 0;
+      for (let i = 0; i + 1 < n; i++) {
+        const x0 = m.deX(de, i), z0 = m.deZ(de, i), sx = m.deX(de, i + 1) - x0, sz = m.deZ(de, i + 1) - z0;
+        const l2 = sx * sx + sz * sz, seg = Math.sqrt(l2);
         for (const ci of cand) {
-          const c = m.cities[ci], dx = c.x - x, dz = c.z - z;
-          if (dx > 2000 || dx < -2000 || dz > 2000 || dz < -2000) continue;
-          const d = Math.hypot(dx, dz);
-          if (d < 2000 && d < bestD[ci]) { bestD[ci] = d; passAt[ci] = cum[k] + len * i / Math.max(1, n - 1); }
+          const c = m.cities[ci];
+          const t = l2 > 1e-6 ? Math.min(1, Math.max(0, ((c.x - x0) * sx + (c.z - z0) * sz) / l2)) : 0;   // nearest point of the segment
+          const d = Math.hypot(c.x - (x0 + sx * t), c.z - (z0 + sz * t));
+          if (d < 2000 && d < bestD[ci]) { bestD[ci] = d; passAt[ci] = cum[k] + along + seg * t; }
         }
+        along += seg;
       }
     }
     for (const mv of this.maneuvers) {
@@ -349,7 +377,7 @@ class Navigator {
   }
 
   /** Feed the latest car position; returns guidance for this instant. */
-  update(x, z, speedMps) {
+  update(x, z, speedMps, nowMs = performance.now()) {
     const empty = { distToNextM: 0, next: null, following: null, remainingM: 0, remainingS: 0, offRoute: false, onRoute: false, arrived: false, speech: null, lanes: null, lanesDistM: 0 };
     if (!this.route.length) return empty;
     const route = this.route, cum = this.cum, secs = this.secs, m = this.map;
@@ -360,8 +388,8 @@ class Navigator {
       if (score < bestD) { bestD = score; bestK = k; bestAlong = p.along; }
     }
     const rawDist = this.project(route[bestK], x, z).dist;
-    if (rawDist > OFF_ROUTE_M) this.offCount++; else this.offCount = 0;
-    const offRoute = this.offCount >= 8;
+    if (rawDist <= OFF_ROUTE_M) this.offSince = -1; else if (this.offSince < 0) this.offSince = nowMs;
+    const offRoute = this.offSince >= 0 && nowMs - this.offSince >= OFF_ROUTE_AFTER_MS;   // by time, whatever the poll rate
     if (rawDist <= OFF_ROUTE_M) {
       this.idx = bestK;
       const p = cum[this.idx] + bestAlong;
@@ -382,6 +410,8 @@ class Navigator {
       const d1 = Math.max(tau * 26, 300), d2 = Math.max(tau * 10, 110), d3 = Math.max(tau * 3.5, 35);
       const want = toNext <= d3 ? 3 : toNext <= d2 ? 2 : toNext <= d1 ? 1 : 0;
       if (want > this.stage[ni]) { this.stage[ni] = want; this.memo.set(this.memoKey(next), { stage: want, at: performance.now() }); speech = this.phrase(next, following, toNext, want); }
+      // creeping through a car park or along a living street: say nothing (the stage is used up, so it is not said later either)
+      if (speech !== null && speedMps < 2.5 && m.eSpeed[route[this.idx] >> 1] <= 20) speech = null;
     }
     const hint = this.laneHints.find((h) => h.atM > progress - 12);
     return {
@@ -397,8 +427,9 @@ class Navigator {
     if (mv.turn === Turn.ARRIVE) {
       return stage >= 3 ? 'You have arrived at ' + this.arriveWord : 'In ' + this.spokenDistance(dist) + ', you will arrive at ' + this.arriveWord;
     }
-    if (stage >= 3) return base.charAt(0).toUpperCase() + base.slice(1) + tail;
-    return 'In ' + this.spokenDistance(dist) + ', ' + base + (mv.towards ? ' towards ' + mv.towards : '') + tail;
+    const onto = mv.onto ? ' onto ' + mv.onto : '';
+    if (stage >= 3) return base.charAt(0).toUpperCase() + base.slice(1) + onto + tail;
+    return 'In ' + this.spokenDistance(dist) + ', ' + base + onto + (mv.towards ? ' towards ' + mv.towards : '') + tail;
   }
 
   instruction(mv) {

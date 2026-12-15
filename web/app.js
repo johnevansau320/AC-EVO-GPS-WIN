@@ -254,11 +254,11 @@ function navTick() {
     return;
   }
   const next = st.next;
-  lastNextText = next ? n.instruction(next) + ' in ' + n.shortDistance(st.distToNextM) + (next.towards ? ' towards ' + next.towards : '') : '';
+  lastNextText = next ? n.instruction(next) + (next.onto ? ' onto ' + next.onto : '') + ' in ' + n.shortDistance(st.distToNextM) + (next.towards ? ' towards ' + next.towards : '') : '';
   const totM = st.remainingM + afterM, totS = st.remainingS + afterS;
   routeRemainingM = totM;
   if (next) {
-    const what = n.instruction(next); setManeuver(next, n.shortDistance(st.distToNextM), what.charAt(0).toUpperCase() + what.slice(1) + (next.towards ? ' towards ' + next.towards : ''), st.following);
+    const what = n.instruction(next); setManeuver(next, n.shortDistance(st.distToNextM), what.charAt(0).toUpperCase() + what.slice(1) + (next.onto ? ' onto ' + next.onto : '') + (next.towards ? ' towards ' + next.towards : ''), st.following);
   }
   if (!tripOpen && st.lanes && st.lanesDistM < 2500) setLanes(st.lanes, n.shortDistance(st.lanesDistM)); else setLanes(null);
   updatePace(n);
