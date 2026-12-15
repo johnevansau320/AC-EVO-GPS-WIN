@@ -12,14 +12,19 @@ namespace AcEvoGps.App;
 public sealed class BuiltInServer : IDisposable
 {
     readonly AppSettings cfg;
-    readonly Voice voice;
+    readonly Func<CarState?> car;
+    readonly Func<InstalledMap?> map;
+    readonly Action<string> say;
+    readonly Func<string?> updateJson;   // is a newer Windows app available (for the phone / browser version)
     TcpListener? listener;
     readonly CancellationTokenSource stop = new();
     public string? Problem { get; private set; }
-    public Func<string>? UpdateJson;   // is a newer Windows app available (for the phone / browser version)
     public int Port { get; private set; }
 
-    public BuiltInServer(AppSettings cfg, Voice voice) { this.cfg = cfg; this.voice = voice; }
+    public BuiltInServer(AppSettings cfg, Func<CarState?> car, Func<InstalledMap?> map, Action<string> say, Func<string?> updateJson)
+    {
+        this.cfg = cfg; this.car = car; this.map = map; this.say = say; this.updateJson = updateJson;
+    }
 
     public bool Start()
     {
@@ -60,11 +65,35 @@ public sealed class BuiltInServer : IDisposable
 
     static async Task Reply(Stream s, int code, string ctype, byte[] body, bool noStore = true)
     {
-        string status = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 404 ? "Not Found" : code == 502 ? "Bad Gateway" : "Error";
+        string status = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 404 ? "Not Found" : code == 503 ? "Service Unavailable" : "Error";
         var head = Encoding.ASCII.GetBytes($"HTTP/1.1 {code} {status}\r\nContent-Type: {ctype}\r\nContent-Length: {body.Length}\r\n" +
-            (noStore ? "Cache-Control: no-store\r\n" : "") + "Connection: close\r\n\r\n");
+            "Access-Control-Allow-Origin: *\r\n" + (noStore ? "Cache-Control: no-store\r\n" : "") + "Connection: close\r\n\r\n");
         await s.WriteAsync(head);
         await s.WriteAsync(body);
+    }
+
+    static Task Json(Stream s, int code, string json) => Reply(s, code, "application/json", Encoding.UTF8.GetBytes(json));
+
+    /// <summary>The installed map's file, streamed (it is several MB).</summary>
+    static async Task SendFile(Stream s, string path)
+    {
+        using var f = File.OpenRead(path);
+        var head = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {f.Length}\r\n" +
+            "Access-Control-Allow-Origin: *\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n");
+        await s.WriteAsync(head);
+        await f.CopyToAsync(s);
+    }
+
+    string InfoJson()
+    {
+        var m = map();
+        long bytes = 0;
+        try { if (m != null) bytes = new FileInfo(m.MapPath).Length; } catch (IOException) { }
+        return JsonSerializer.Serialize(new
+        {
+            name = "acevo-gps", game = "acevo", port = Port, mapVersion = m?.Version.ToString(),
+            osmTimestamp = m?.OsmTimestamp?.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture), bytes,
+        });
     }
 
     async Task Handle(TcpClient client)
@@ -104,19 +133,36 @@ public sealed class BuiltInServer : IDisposable
                 case "/say":
                     {
                         string text = method == "POST" ? Encoding.UTF8.GetString(body) : ParseQuery(query, "text");
-                        if (!string.IsNullOrWhiteSpace(text)) voice.SayAlways(text.Trim()[..Math.Min(300, text.Trim().Length)]);
+                        if (!string.IsNullOrWhiteSpace(text)) say(text.Trim()[..Math.Min(300, text.Trim().Length)]);
                         await Reply(s, 200, "text/plain", Encoding.ASCII.GetBytes("ok"));
                         return;
                     }
                 case "/update":
-                    await Reply(s, 200, "application/json", Encoding.UTF8.GetBytes(UpdateJson?.Invoke() ?? "{\"available\":false}"));
+                    await Json(s, 200, updateJson() ?? "{\"available\":false}");
                     return;
+                case "/info":
+                    await Json(s, 200, InfoJson());
+                    return;
+                case "/map.bin":
+                    {
+                        var m = map();
+                        if (m == null || !File.Exists(m.MapPath)) { await Reply(s, 404, "text/plain", Encoding.ASCII.GetBytes("no map data")); return; }
+                        await SendFile(s, m.MapPath);
+                        return;
+                    }
+                case "/api/telemetry":
+                    {
+                        var c = car();
+                        if (c == null) await Json(s, 503, "{\"error\":\"no data\"}");
+                        else await Json(s, 200, TelemetryJson.From(c));
+                        return;
+                    }
             }
             // the web app: files embedded in the exe
             string name = path == "/" ? "index.html" : path.TrimStart('/');
             if (name.Contains('/') || name.Contains('\\') || name.StartsWith('.')) { await Reply(s, 404, "text/plain", Encoding.ASCII.GetBytes("not found")); return; }
             using var res = typeof(BuiltInServer).Assembly.GetManifestResourceStream("web/" + name);
-            if (res == null) { await Reply(s, 404, "text/plain", Encoding.ASCII.GetBytes("AC EVO GPS. Endpoints: /say, /update, / (web app)")); return; }
+            if (res == null) { await Reply(s, 404, "text/plain", Encoding.ASCII.GetBytes("AC EVO GPS. Endpoints: /info, /map.bin, /api/telemetry, /say, /update, / (web app)")); return; }
             using var ms = new MemoryStream();
             res.CopyTo(ms);
             await Reply(s, 200, Mime(name), ms.ToArray());

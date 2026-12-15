@@ -428,9 +428,8 @@ public sealed partial class MainWindow : Window
         statusText.Text = "AC EVO not running";
         if (cfg.ServerEnabled)
         {
-            server = new BuiltInServer(cfg, voice);
-            if (!server.Start()) { Toast(server.Problem ?? "The built-in server could not start"); server = new BuiltInServer(cfg, voice); }
-            server.UpdateJson = UpdateJson;
+            server = new BuiltInServer(cfg, () => Volatile.Read(ref car), () => mapStore.Current(), voice.SayAlways, UpdateJson);
+            if (!server.Start()) { Toast(server.Problem ?? "The built-in server could not start"); server.Dispose(); server = null; }
         }
         CompositionTarget.Rendering += OnFrame;
         tripTimer.Start();
