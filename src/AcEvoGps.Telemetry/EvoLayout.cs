@@ -25,6 +25,11 @@ public static class EvoLayout
     // graphics
     public const int GfxPacketId = 0;
     public const int GfxStatus = 4;
+    public const int GfxPlayerCarCoordinates = 3124; // float[3]; observed in free roam (docs/findings/telemetry-probe.md), not used
+
+    // free roam, as AC EVO 0.10.1 reports it (static track / track_configuration)
+    public const string FreeRoamTrack = "Eifel";
+    public const string FreeRoamConfiguration = "Freeroam";
 
     // static
     public const int StatSmVersion = 0;          // char[15]

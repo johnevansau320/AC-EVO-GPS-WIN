@@ -11,6 +11,7 @@ public enum EvoSession { Unknown = -1, TimeAttack = 0, Race = 1, HotStint = 2, C
 /// <summary>One read of the three AC EVO blocks, reduced to what navigation needs.</summary>
 /// <param name="Position">Player car world position: the mean of the four tyre contact points.</param>
 /// <param name="HasPosition">False when the contact points are all zero (menus, loading).</param>
+/// <param name="HeadingRad">Zero along +Z, increasing towards -X: heading = atan2(-vx, vz). World units are metres, Y is up.</param>
 public sealed record EvoSnapshot(
     int PhysicsPacketId,
     EvoStatus Status,
