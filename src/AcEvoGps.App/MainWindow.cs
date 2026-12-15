@@ -187,7 +187,7 @@ public sealed partial class MainWindow : Window
         thenGrid.Children.Add(bThen);
         thenGrid.Children.Add(new TextBlock { Text = "then", FontSize = 20, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -30, 0, 0) });
         // the same green as the banner
-        bThenBox.Child = thenGrid; bThenBox.Background = new SolidColorBrush(Color.FromArgb(240, 0x11, 0x30, 0x96)); bThenBox.CornerRadius = new CornerRadius(10);
+        bThenBox.Child = thenGrid; bThenBox.Background = new SolidColorBrush(Color.FromArgb(240, 18, 92, 58)); bThenBox.CornerRadius = new CornerRadius(10);
         // the maneuver after the next one: under the next-turn glyph, on the map (clicks pass through to the menu below it)
         bThenBox.Width = 136; bThenBox.Height = 160; bThenBox.Padding = new Thickness(12, 34, 12, 12); bThenBox.Visibility = Visibility.Collapsed;
         bThenBox.HorizontalAlignment = HorizontalAlignment.Left; bThenBox.VerticalAlignment = VerticalAlignment.Top;
@@ -208,7 +208,7 @@ public sealed partial class MainWindow : Window
         {
             if (e.ClickCount == 2) { ToggleMaximize(); return; }
             if (WindowState == WindowState.Normal) { try { DragMove(); } catch (InvalidOperationException) { /* released */ } }
-        }; banner.Background = new SolidColorBrush(Color.FromArgb(240, 0x11, 0x30, 0x96)); banner.CornerRadius = new CornerRadius(14);
+        }; banner.Background = new SolidColorBrush(Color.FromArgb(240, 18, 92, 58)); banner.CornerRadius = new CornerRadius(14);
         banner.Height = 170; banner.Margin = new Thickness(8, 6, 8, 0); banner.VerticalAlignment = VerticalAlignment.Top;
         root.Children.Add(banner);
         root.Children.Add(bThenBox);

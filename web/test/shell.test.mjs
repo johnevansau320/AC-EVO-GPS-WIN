@@ -52,12 +52,12 @@ test('Settings_are_kept_under_the_acevogps_prefix', () => {
   assert.equal(store.getItem('acevogps.mode'), '"SCENIC"');
 });
 
-test('Top_bar_is_blue', () => {
+test('Top_bar_is_green', () => {
   const html = read('index.html');
   for (const id of ['#banner', '#bThen']) {
     const rule = html.match(new RegExp(id + ' \\{[^}]*\\}'));
     assert.ok(rule, id + ' rule');
-    assert.ok(rule[0].includes('background:rgba(17,48,150,.94)'), id + ' is #113096');
+    assert.ok(rule[0].includes('background:rgba(18,92,58,.94)'), id + ' is #125C3A');
   }
 });
 

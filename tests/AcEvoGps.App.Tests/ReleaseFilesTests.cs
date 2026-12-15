@@ -61,12 +61,12 @@ public class ReleaseFilesTests
     }
 
     [Fact]
-    public void Top_bar_is_blue()
+    public void Top_bar_is_green()
     {
-        // the owner's colour #113096 for the turn banner and the "then" box (the map's next-turn marker stays green)
+        // the owner tried #113096 and asked for the green back: the turn banner and the "then" box are #125C3A
         string src = File.ReadAllText(Path.Combine(Root(), "src", "AcEvoGps.App", "MainWindow.cs"));
-        Assert.Equal(2, src.Split("Color.FromArgb(240, 0x11, 0x30, 0x96)").Length - 1);
-        Assert.DoesNotContain("240, 18, 92, 58", src);
+        Assert.Equal(2, src.Split("Color.FromArgb(240, 18, 92, 58)").Length - 1);
+        Assert.DoesNotContain("0x11, 0x30, 0x96", src);
     }
 
     [Fact]
