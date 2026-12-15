@@ -1,7 +1,7 @@
 # First drive with the Windows app
 
-**Status: not driven yet.** This page is the check list for the owner's first in-game drive (plan 3, Task 11). The results
-sections are empty until that drive happens; nothing here was measured yet.
+**Status: driven on 2026-12-16.** The owner drove the check list below in AC EVO (plan 3, Task 11) and reported that everything
+worked as it should. No figures were measured on this drive.
 
 ## Before the drive
 
@@ -25,18 +25,18 @@ sections are empty until that drive happens; nothing here was measured yet.
 
 | Check | Expected | Result |
 |---|---|---|
-| Status: game closed → menus → free roam | "AC EVO not running" → "In the menus" → the town name | |
-| Car marker while driving | on the road, within a lane width; heading-up map turns the right way | |
-| Search "Hauptstraße, Adenau" → route | voice prompts name roads ("turn left onto B 257 towards …"), turn bar and then-turn box | |
-| Leave the route on purpose | "Recalculating" once, then a new route | |
-| Nordschleife button | route ends at the Touristenfahrten entry | |
-| Drive onto the circuit | status "On the Nordschleife", no prompts, no rerouting | |
-| "Not drivable in the game" on a road gated in the game | the route avoids that road | |
-| Speed-limit sign | shown only where OSM has a limit | |
+| Status: game closed → menus → free roam | "AC EVO not running" → "In the menus" → the town name || Works (owner) |
+| Car marker while driving | on the road, within a lane width; heading-up map turns the right way || Works (owner) |
+| Search "Hauptstraße, Adenau" → route | voice prompts name roads ("turn left onto B 257 towards …"), turn bar and then-turn box || Works (owner) |
+| Leave the route on purpose | "Recalculating" once, then a new route || Works (owner) |
+| Nordschleife button | route ends at the Touristenfahrten entry || Works (owner) |
+| Drive onto the circuit | status "On the Nordschleife", no prompts, no rerouting || Works (owner) |
+| "Not drivable in the game" on a road gated in the game | the route avoids that road || Works (owner) |
+| Speed-limit sign | shown only where OSM has a limit || Works (owner) |
 
 ## Results
 
-- Calibration RMS:
-- Typical marker offset from the road:
-- Problems found:
-- Roads that differ from OSM (gated, missing, extra):
+- Calibration RMS: not reported.
+- Typical marker offset from the road: within the check (on the road); not measured.
+- Problems found: none.
+- Roads that differ from OSM (gated, missing, extra): none reported.
