@@ -72,7 +72,7 @@ public class AreaTests : IDisposable
     // a straight east-west way along lat 50.1 from lon 7.0 to 7.002 (about 143 m)
     static OsmData Extract(long wayId) => new(
         new Dictionary<long, OsmNode> { [1] = new(1, 50.1, 7.0, NoTags), [2] = new(2, 50.1, 7.002, NoTags) },
-        new[] { new OsmWay(wayId, new long[] { 1, 2 }, NoTags) },
+        new[] { new OsmWay(wayId, new long[] { 1, 2 }, new Dictionary<string, string> { ["highway"] = "residential" }) },
         null);
 
     NotDrivable Blocked(string json)
@@ -113,5 +113,27 @@ public class AreaTests : IDisposable
 
         Assert.False(nd.IsBlocked(osm.Ways[0], osm)); // 777 is near the point, but way 500 still exists and is the blocked one
         Assert.True(nd.IsBlocked(osm.Ways[1], osm));
+    }
+
+    [Fact]
+    public void NotDrivable_fallback_blocks_only_the_nearest_road()
+    {
+        // a crossing: the east-west way 777 (renumbered from 500) and a north-south way 888 meeting at node 3
+        var osm = new OsmData(
+            new Dictionary<long, OsmNode>
+            {
+                [1] = new(1, 50.1, 7.0, NoTags), [3] = new(3, 50.1, 7.001, NoTags), [2] = new(2, 50.1, 7.002, NoTags),
+                [4] = new(4, 50.0995, 7.001, NoTags), [5] = new(5, 50.1005, 7.001, NoTags),
+            },
+            new[]
+            {
+                new OsmWay(777, new long[] { 1, 3, 2 }, new Dictionary<string, string> { ["highway"] = "residential" }),
+                new OsmWay(888, new long[] { 4, 3, 5 }, new Dictionary<string, string> { ["highway"] = "residential" }),
+            },
+            null);
+        var nd = Blocked("""[ { "wayId": 500, "lat": 50.10003, "lon": 7.0011, "note": "gate" } ]"""); // 3 m off 777, 7 m from 888
+
+        Assert.True(nd.IsBlocked(osm.Ways[0], osm));
+        Assert.False(nd.IsBlocked(osm.Ways[1], osm));
     }
 }

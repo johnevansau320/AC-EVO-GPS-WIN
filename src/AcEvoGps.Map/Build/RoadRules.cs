@@ -28,7 +28,8 @@ public static class RoadRules
     };
 
     static readonly HashSet<string> ExcludedService = new() { "parking_aisle", "driveway", "drive-through" };
-    static readonly HashSet<string> Denied = new() { "no", "private" };
+    static readonly HashSet<string> Allowing = new() { "yes", "permissive", "destination", "designated", "customers", "discouraged" };
+    static readonly HashSet<string> Denying = new() { "no", "private", "agricultural", "forestry", "delivery", "military", "emergency", "official" };
 
     public static bool IsRaceway(IReadOnlyDictionary<string, string> tags) =>
         tags.TryGetValue("highway", out var h) && h == "raceway";
@@ -46,7 +47,7 @@ public static class RoadRules
         int speed = link ? Math.Max(40, b.Speed - 20) : b.Speed;
         float width = link ? 5f : b.Width;
         int? tagged = ParseMaxspeed(tags.GetValueOrDefault("maxspeed"));
-        if (tagged is int t) speed = t;
+        if (tagged is int t) speed = Math.Max(5, t);
 
         if (tags.TryGetValue("width", out var w) && float.TryParse(w, NumberStyles.Float, CultureInfo.InvariantCulture, out var wm) && wm > 0)
             width = wm;
@@ -61,18 +62,24 @@ public static class RoadRules
             "yes" or "true" or "1" => Oneway.Forward,
             "-1" or "reverse" => Oneway.Backward,
             "no" or "false" or "0" => Oneway.Both,
-            _ => roundabout || hw == "motorway" ? Oneway.Forward : Oneway.Both,
+            _ => roundabout || baseHw == "motorway" ? Oneway.Forward : Oneway.Both,
         };
 
         return new RoadAttrs(b.Grade, b.Cls, speed, tagged.HasValue, width, oneway, roundabout,
             tags.GetValueOrDefault("name"), tags.GetValueOrDefault("ref"));
     }
 
-    /// <summary>The most specific of motorcar, motor_vehicle, access decides; only "no" and "private" forbid.</summary>
+    /// <summary>Most specific first (motorcar, motor_vehicle, access): a value that lets cars in decides yes, one that only
+    /// admits no one or other vehicles (no, private, agricultural, ...) decides no, anything else defers to the less specific tag.</summary>
     static bool MotorCarAllowed(IReadOnlyDictionary<string, string> tags)
     {
         foreach (var key in new[] { "motorcar", "motor_vehicle", "access" })
-            if (tags.TryGetValue(key, out var v)) return !Denied.Contains(v);
+        {
+            if (!tags.TryGetValue(key, out var v)) continue;
+            var values = v.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (values.Any(Allowing.Contains)) return true;
+            if (values.Length > 0 && values.All(Denying.Contains)) return false;
+        }
         return true;
     }
 

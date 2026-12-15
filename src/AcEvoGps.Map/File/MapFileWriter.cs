@@ -52,8 +52,11 @@ public static class MapFileWriter
                 foreach (var p in e.Points)
                 {
                     int px = Q4(p.X), pz = Q4(p.Y);
-                    w.Write((short)Math.Clamp(px - qx, short.MinValue, short.MaxValue));
-                    w.Write((short)Math.Clamp(pz - qz, short.MinValue, short.MaxValue));
+                    int dx = px - qx, dz = pz - qz;
+                    if (dx is < short.MinValue or > short.MaxValue || dz is < short.MinValue or > short.MaxValue)
+                        throw new InvalidDataException($"edge of way {e.WayId}: two points more than 8 km apart");
+                    w.Write((short)dx);
+                    w.Write((short)dz);
                     qx = px; qz = pz;
                 }
             }

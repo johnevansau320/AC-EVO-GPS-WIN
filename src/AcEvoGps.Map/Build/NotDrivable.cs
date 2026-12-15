@@ -5,7 +5,7 @@ namespace AcEvoGps.Map.Build;
 
 /// <summary>
 /// Roads inside the playable area that cannot be driven in the game (not-drivable.json). An entry matches its OSM way by id;
-/// when that id is no longer in the extract (an OSM edit renumbered the way), it matches any way passing within 15 m of its point.
+/// when that id is no longer in the extract (an OSM edit renumbered the way), it matches the nearest road within 15 m of its point.
 /// </summary>
 public sealed class NotDrivable
 {
@@ -28,22 +28,41 @@ public sealed class NotDrivable
         new(JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(path), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? new List<Entry>());
 
-    // which entries lost their way in this extract (computed once per extract)
+    // ways blocked through the position fallback, worked out once per extract
     OsmData? _boundTo;
-    List<Entry> _orphans = new();
+    HashSet<long> _fallback = new();
 
     public bool IsBlocked(OsmWay way, OsmData osm)
     {
         if (_ids.Contains(way.Id)) return true;
         if (!ReferenceEquals(_boundTo, osm))
         {
-            var present = osm.Ways.Select(w => w.Id).ToHashSet();
-            _orphans = _entries.Where(e => !present.Contains(e.WayId)).ToList();
+            _fallback = FallbackIds(osm);
             _boundTo = osm;
         }
-        foreach (var e in _orphans)
-            if (DistanceToWayM(e.Lat, e.Lon, way, osm) <= FallbackRadiusM) return true;
-        return false;
+        return _fallback.Contains(way.Id);
+    }
+
+    /// <summary>For each entry whose way id is gone: the single nearest road within 15 m of its point (a crossing road nearby stays open).</summary>
+    HashSet<long> FallbackIds(OsmData osm)
+    {
+        var present = osm.Ways.Select(w => w.Id).ToHashSet();
+        var orphans = _entries.Where(e => !present.Contains(e.WayId)).ToList();
+        var result = new HashSet<long>();
+        if (orphans.Count == 0) return result;
+        var roads = osm.Ways.Where(w => RoadRules.Classify(w.Tags) is not null).ToList();
+        foreach (var e in orphans)
+        {
+            OsmWay? best = null;
+            double bestD = FallbackRadiusM;
+            foreach (var w in roads)
+            {
+                double d = DistanceToWayM(e.Lat, e.Lon, w, osm);
+                if (d <= bestD) { bestD = d; best = w; }
+            }
+            if (best is not null) result.Add(best.Id);
+        }
+        return result;
     }
 
     /// <summary>Distance from a point to the way's polyline, in metres (local equirectangular approximation).</summary>

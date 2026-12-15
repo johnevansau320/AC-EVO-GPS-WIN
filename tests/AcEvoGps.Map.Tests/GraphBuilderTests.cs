@@ -179,4 +179,17 @@ public class GraphBuilderTests
         Assert.Equal(3, line.Count);
         Assert.Equal(1, g.Report.RacewayWays);
     }
+
+    [Fact]
+    public void Very_short_link_between_two_roads_is_kept()
+    {
+        var b = new OsmBuilder().Node(1, 0, 0).Node(2, 100, 0).Node(3, 100.1, 0).Node(4, 200, 0)
+            .Way(new long[] { 1, 2 }, Res).Way(new long[] { 2, 3 }, Res).Way(new long[] { 3, 4 }, Res);
+
+        var g = Build(b);
+
+        Assert.Equal(3, g.Edges.Count);
+        Assert.Equal(0, g.Report.EdgesDroppedDisconnected);
+        Assert.All(g.Edges, e => Assert.True(e.Points.Count >= 2));
+    }
 }

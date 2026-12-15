@@ -13,9 +13,10 @@ public static class MapPackage
     public const string AttributionText = "Map data © OpenStreetMap contributors, available under the Open Database License (ODbL).";
 
     public static string Create(string outDir, string mapBinPath, string playableAreaPath, string notDrivablePath, string? calibrationPath,
-        string packageVersion, DateTimeOffset? osmTimestamp, double[] bbox, MapFrame frame)
+        string packageVersion, DateTimeOffset? osmTimestamp, double[] bbox)
     {
         if (bbox.Length != 4) throw new ArgumentException("bbox must be [south, west, north, east]", nameof(bbox));
+        MapFrame frame = ReadFrame(mapBinPath);            // validates, and the manifest's origin is the map's own
         var area = PlayableArea.Load(playableAreaPath);   // validates
         NotDrivable.Load(notDrivablePath);                 // validates
         if (calibrationPath is not null) ValidateCalibration(calibrationPath);
@@ -40,18 +41,39 @@ public static class MapPackage
 
         Directory.CreateDirectory(outDir);
         string zipPath = Path.Combine(outDir, $"acevo-mapdata-{packageVersion}.zip");
-        if (File.Exists(zipPath)) File.Delete(zipPath);
-        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        string part = zipPath + ".part";
+        try
         {
-            zip.CreateEntryFromFile(mapBinPath, "acevomap.bin");
-            using (var w = new StreamWriter(zip.CreateEntry("manifest.json").Open())) w.Write(json);
-            if (calibrationPath is not null) zip.CreateEntryFromFile(calibrationPath, "calibration.json");
-            zip.CreateEntryFromFile(playableAreaPath, "playable-area.json");
-            zip.CreateEntryFromFile(notDrivablePath, "not-drivable.json");
-            using (var w = new StreamWriter(zip.CreateEntry("ATTRIBUTION.txt").Open()))
-                w.Write(AttributionText + "\nhttps://www.openstreetmap.org/copyright\n");
+            using (var zip = new ZipArchive(File.Create(part), ZipArchiveMode.Create))
+            {
+                zip.CreateEntryFromFile(mapBinPath, "acevomap.bin");
+                using (var w = new StreamWriter(zip.CreateEntry("manifest.json").Open())) w.Write(json);
+                if (calibrationPath is not null) zip.CreateEntryFromFile(calibrationPath, "calibration.json");
+                zip.CreateEntryFromFile(playableAreaPath, "playable-area.json");
+                zip.CreateEntryFromFile(notDrivablePath, "not-drivable.json");
+                using (var w = new StreamWriter(zip.CreateEntry("ATTRIBUTION.txt").Open()))
+                    w.Write(AttributionText + "\nhttps://www.openstreetmap.org/copyright\n");
+            }
+            File.Move(part, zipPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(part)) File.Delete(part);
         }
         return zipPath;
+    }
+
+    static MapFrame ReadFrame(string path)
+    {
+        try
+        {
+            using var f = File.OpenRead(path);
+            return MapFileReader.Read(f).Frame;
+        }
+        catch (Exception e) when (e is EndOfStreamException or InvalidDataException or ArgumentException or IndexOutOfRangeException)
+        {
+            throw new InvalidDataException($"{path} is not a readable acevomap.bin: {e.Message}", e);
+        }
     }
 
     static void ValidateCalibration(string path)

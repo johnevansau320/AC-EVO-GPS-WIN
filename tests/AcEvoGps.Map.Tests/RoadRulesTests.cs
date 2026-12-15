@@ -59,6 +59,17 @@ public class RoadRulesTests
         Assert.NotNull(RoadRules.Classify(T("highway", "residential", "access", "private", "motor_vehicle", "destination")));
         Assert.NotNull(RoadRules.Classify(T("highway", "residential", "access", "no", "motorcar", "yes")));
         Assert.Null(RoadRules.Classify(T("highway", "residential", "motor_vehicle", "yes", "motorcar", "no")));
+        Assert.Null(RoadRules.Classify(T("highway", "unclassified", "access", "no", "motor_vehicle", "agricultural")));
+        Assert.Null(RoadRules.Classify(T("highway", "unclassified", "motor_vehicle", "agricultural;forestry")));
+        Assert.NotNull(RoadRules.Classify(T("highway", "unclassified", "access", "agricultural", "motorcar", "yes")));
+    }
+
+    [Fact]
+    public void Tiny_tagged_speeds_are_clamped_and_motorway_links_are_one_way()
+    {
+        Assert.Equal(5, RoadRules.Classify(T("highway", "residential", "maxspeed", "2"))!.SpeedKmh);
+        Assert.Equal(Oneway.Forward, RoadRules.Classify(T("highway", "motorway_link"))!.Oneway);
+        Assert.Equal(Oneway.Both, RoadRules.Classify(T("highway", "motorway_link", "oneway", "no"))!.Oneway);
     }
 
     [Fact]

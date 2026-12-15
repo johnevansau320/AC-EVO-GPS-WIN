@@ -142,7 +142,7 @@ public static class GraphBuilder
         pieces.Add(new Piece(nodes[0], nodes[^1], nodes, run));
     }
 
-    /// <summary>Drops points closer than 0.25 m to the previous kept point; the last point always stays.</summary>
+    /// <summary>Drops points closer than 0.25 m to the previous kept point; the first and last points always stay.</summary>
     static List<Vec2> Dedupe(List<Vec2> pts)
     {
         var o = new List<Vec2>(pts.Count) { pts[0] };
@@ -151,7 +151,7 @@ public static class GraphBuilder
             bool last = i == pts.Count - 1;
             if (Dist(o[^1], pts[i]) < MinPointSpacingM)
             {
-                if (last && o.Count > 1) o[^1] = pts[i];
+                if (last) { if (o.Count > 1) o[^1] = pts[i]; else o.Add(pts[i]); } // the end node always stays: it may be a junction
                 continue;
             }
             o.Add(pts[i]);

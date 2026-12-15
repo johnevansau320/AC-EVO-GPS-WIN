@@ -70,8 +70,9 @@ static class Program
     static double[] Bbox(Dictionary<string, string> o)
     {
         if (!o.TryGetValue("bbox", out var s)) return DefaultBbox;
-        var parts = s.Split(',').Select(p => double.Parse(p, Inv)).ToArray();
-        if (parts.Length != 4 || parts[0] >= parts[2] || parts[1] >= parts[3]) throw new ArgumentException("--bbox must be south,west,north,east");
+        var parts = s.Split(',').Select(p => double.TryParse(p, NumberStyles.Float, Inv, out var v) ? v : double.NaN).ToArray();
+        if (parts.Length != 4 || parts.Any(double.IsNaN) || parts[0] >= parts[2] || parts[1] >= parts[3])
+            throw new ArgumentException("--bbox must be south,west,north,east in degrees, e.g. 50.30,6.85,50.42,7.05");
         return parts;
     }
 
@@ -109,13 +110,20 @@ static class Program
             throw new IOException($"Overpass answered {(int)resp.StatusCode} {resp.ReasonPhrase}");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
         string tmp = outPath + ".part";
-        using (var f = File.Create(tmp)) resp.Content.CopyToAsync(f).GetAwaiter().GetResult();
-        using (var f = File.OpenRead(tmp))
+        try
         {
-            var osm = OverpassReader.Read(f); // refuse to keep a truncated or error answer
-            Console.WriteLine($"{osm.Nodes.Count} nodes, {osm.Ways.Count} ways, OSM data as of {osm.Timestamp:u}");
+            using (var f = File.Create(tmp)) resp.Content.CopyToAsync(f).GetAwaiter().GetResult();
+            using (var f = File.OpenRead(tmp))
+            {
+                var osm = OverpassReader.Read(f); // refuse to keep a truncated or error answer
+                Console.WriteLine($"{osm.Nodes.Count} nodes, {osm.Ways.Count} ways, OSM data as of {osm.Timestamp:u}");
+            }
+            File.Move(tmp, outPath, overwrite: true);
         }
-        File.Move(tmp, outPath, overwrite: true);
+        finally
+        {
+            if (File.Exists(tmp)) File.Delete(tmp);
+        }
         Console.WriteLine($"Wrote {outPath} ({new FileInfo(outPath).Length / 1024} KB)");
         return 0;
     }
@@ -141,7 +149,16 @@ static class Program
         var search = SearchContent.Build(osm, frame, area, graph);
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
-        using (var f = File.Create(outPath)) MapFileWriter.Write(f, frame, graph, search);
+        string tmpMap = outPath + ".part";
+        try
+        {
+            using (var f = File.Create(tmpMap)) MapFileWriter.Write(f, frame, graph, search);
+            File.Move(tmpMap, outPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tmpMap)) File.Delete(tmpMap);
+        }
 
         var r = graph.Report;
         if (area.Provisional) Console.WriteLine("WARNING: the playable area is provisional (a stand-in outline). Replace it before release.");
@@ -191,7 +208,7 @@ static class Program
         DateTimeOffset? osmTime = o.TryGetValue("osm", out var osmPath) ? LoadOsm(osmPath).Timestamp : null;
         string zip = MapPackage.Create(Need(o, "out"), Need(o, "map"),
             o.GetValueOrDefault("area", "data/playable-area.json"), o.GetValueOrDefault("not-drivable", "data/not-drivable.json"),
-            o.GetValueOrDefault("calibration"), Need(o, "version"), osmTime, b, MapFrame.ForBounds(b[0], b[1], b[2], b[3]));
+            o.GetValueOrDefault("calibration"), Need(o, "version"), osmTime, b);
         Console.WriteLine($"Wrote {zip} ({new FileInfo(zip).Length / 1024} KB){(o.ContainsKey("calibration") ? "" : " without calibration")}");
         return 0;
     }

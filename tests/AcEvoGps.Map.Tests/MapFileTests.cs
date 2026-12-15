@@ -130,4 +130,15 @@ public class MapFileTests
         Assert.Equal(45, main.SpeedKmh);
         Assert.Equal(GraphEdge.FlagSpeedTagged, main.Flags & GraphEdge.FlagSpeedTagged);
     }
+
+    [Fact]
+    public void A_point_jump_too_long_for_a_short_is_refused()
+    {
+        var g = new RoadGraph(new[] { new Vec2(0, 0), new Vec2(9000, 0) },
+            new[] { new GraphEdge(0, 1, 1, 0, 50, 5, 0, new[] { new Vec2(0, 0), new Vec2(9000, 0) }, 1, null, null) },
+            new Dictionary<uint, (int, bool)>(), Array.Empty<IReadOnlyList<Vec2>>(), new BuildReport(1, 0, 0, 0, 0));
+        var s = new SearchData(Array.Empty<Town>(), Array.Empty<Address>(), Array.Empty<Place>(), Array.Empty<RoadLabel>());
+
+        Assert.Throws<InvalidDataException>(() => MapFileWriter.Write(new MemoryStream(), OsmBuilder.Frame, g, s));
+    }
 }
