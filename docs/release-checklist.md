@@ -8,6 +8,8 @@ Work through it in order. Nothing is published until the owner says so.
 - [ ] A calibration is in the map package (`package ... --calibration <calibration.json>`).
 - [ ] `data/playable-area.json` is no longer the provisional rectangle; a new map package is built
       (`out\acevo-mapdata-<v>.zip`) and its `mapdata-<v>` release is ready.
+- [ ] The map package is version 12 (with the background): `2026.12.16-1` or a newer one built after the gates above.
+      Earlier packages (version 11) are refused by every app of this release.
 - [ ] The Android app was checked on a real phone during a drive.
 
 ## 2. Build

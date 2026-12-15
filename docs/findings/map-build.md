@@ -32,3 +32,31 @@ search), fill `not-drivable.json` from test drives, and package again with `cali
 
 After the final review's fix pass (access tags that admit only farm, forestry or delivery vehicles now close a road to cars;
 `motorway_link` is one-way by default; tagged speeds are at least 5 km/h): one more way dropped, numbers above updated.
+
+## Background (plan 6, 2026-12-16)
+
+The fetch now also downloads land use, natural, leisure, building and waterway areas with whole geometry (per-statement bboxes,
+multipolygon relations): `data/osm/eifel.json` is 23 MB (188,918 nodes, 20,986 ways). The road graph is unchanged (2,128 nodes,
+2,508 edges, 321.0 km).
+
+| `info` | |
+|---|---|
+| Areas | 13,640 with 241 holes, 122,787 points |
+| By kind | Farmland 419, Grass 1,678, Forest 964, Residential 83, Commercial 12, Industrial 10, Parking 190, Water 96, Building 10,188 |
+| Waterways | 530 (529 streams, 1 river) |
+| `acevomap.bin` | 1,032 KB (version 12; was 153 KB) |
+| Package | `acevo-mapdata-2026.12.16-1.zip`, 1,033 KB (was 154 KB) |
+
+**Frame times** of the web map over Adenau (built-in browser, 1024 × 768, `mapView.draw()`, median of 21):
+
+| View | Flat | Tilted 52° |
+|---|---|---|
+| Zoom 2 (close) | 4.0 ms | |
+| Zoom 1 | 1.4 ms | 9.2 ms |
+| Zoom 0.4 | 2.3 ms | 15.4 ms |
+| Zoom 0.15 / 0.05 (whole area) | 3.2 / 3.7 ms | |
+
+The first measurement was 24 ms (zoom 1) to 63 ms (zoomed out). Almost all of it was `closePath()` on the path of about 2,000
+building rings: Chrome makes it cost about 8 µs a ring. The area pass now leaves `closePath()` out (a fill closes every ring
+itself) and skips points under 1 px from the last one kept. The Windows and Android area passes skip points the same way.
+

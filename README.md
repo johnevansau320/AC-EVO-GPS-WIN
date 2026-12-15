@@ -24,6 +24,7 @@ Start AC EVO GPS, then start AC EVO and drive in free roam. The map follows your
   The Nordschleife is a destination only: routes never run along the circuit.
 - **Routes** Fastest or Scenic, with turn-by-turn guidance, voice, road names, junction and roundabout instructions and speed
   limits. Guidance pauses while you are on the circuit and while the game is paused.
+- **OpenStreetMap-style map** with forests, fields, water and buildings, or a **Dark** style (Settings > Map style).
 - **Trips**: waypoints, saved trips, and a planner that works without the game. Trip files (`*.acevotrip`) move freely between the
   Windows app, the Android app and the web app.
 - **Phone, tablet and browser**: the [Android app](https://github.com/johnevansau320/ACEVO-GPS) and the web app connect to this
