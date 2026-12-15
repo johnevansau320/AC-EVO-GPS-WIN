@@ -29,7 +29,7 @@ public class PackageTests : IDisposable
         var g = GraphBuilder.Build(osm, OsmBuilder.Frame, OsmBuilder.Everywhere(), OsmBuilder.NoneBlocked());
         string p = Path.Combine(_dir, "acevomap.bin");
         using var f = File.Create(p);
-        MapFileWriter.Write(f, OsmBuilder.Frame, g, SearchContent.Build(osm, OsmBuilder.Frame, OsmBuilder.Everywhere(), g));
+        MapFileWriter.Write(f, OsmBuilder.Frame, g, SearchContent.Build(osm, OsmBuilder.Frame, OsmBuilder.Everywhere(), g), BackgroundData.Empty);
         return p;
     }
 
@@ -61,7 +61,7 @@ public class PackageTests : IDisposable
         using var ms = z.GetEntry("manifest.json")!.Open();
         var m = JsonDocument.Parse(ms).RootElement;
         Assert.Equal("2026.12.15-1", m.GetProperty("packageVersion").GetString());
-        Assert.Equal(11, m.GetProperty("mapFileVersion").GetInt32());
+        Assert.Equal(12, m.GetProperty("mapFileVersion").GetInt32());
         Assert.Equal(osmTime, m.GetProperty("osmTimestamp").GetDateTimeOffset());
         Assert.Equal(Bbox, m.GetProperty("bbox").EnumerateArray().Select(e => e.GetDouble()));
         Assert.Equal(new[] { OsmBuilder.Frame.E0, OsmBuilder.Frame.N0 }, m.GetProperty("origin").EnumerateArray().Select(e => e.GetDouble()));

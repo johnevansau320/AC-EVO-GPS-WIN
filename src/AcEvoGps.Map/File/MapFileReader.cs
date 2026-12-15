@@ -4,7 +4,7 @@ using AcEvoGps.Map.Build;
 
 namespace AcEvoGps.Map.MapFormat;
 
-/// <summary>Reads an acevomap.bin written by <see cref="MapFileWriter"/> (version 11).</summary>
+/// <summary>Reads an acevomap.bin written by <see cref="MapFileWriter"/> (version 12).</summary>
 public static class MapFileReader
 {
     public static MapContents Read(Stream input)
@@ -58,8 +58,21 @@ public static class MapFileReader
         var labels = new List<RoadLabel>();
         uint ln = r.ReadUInt32();
         for (int i = 0; i < ln; i++) { string t = Str(r); labels.Add(new RoadLabel(t, new Vec2(r.ReadSingle(), r.ReadSingle()))); }
-        uint areas = r.ReadUInt32();
-        for (int i = 0; i < areas; i++) { r.ReadByte(); int np = r.ReadUInt16(); r.ReadBytes(np * 8); }
+        var areas = new List<AreaShape>();
+        uint an0 = r.ReadUInt32();
+        AreaKind? outerKind = null; List<Vec2>? outer = null; List<IReadOnlyList<Vec2>>? holes = null;
+        void Flush() { if (outer != null) areas.Add(new AreaShape(outerKind!.Value, outer, holes!)); outer = null; holes = null; }
+        for (int i = 0; i < an0; i++)
+        {
+            int kb = r.ReadByte();
+            var pts = Points(r);
+            bool hole = (kb & MapFileWriter.HoleFlag) != 0;
+            int kind = kb & 0x7F;
+            if (hole) { if (outer != null && kind == (int)outerKind!.Value) holes!.Add(pts); continue; }   // a hole without its outer ring is skipped
+            Flush();
+            if (kind is >= 1 and <= (int)AreaKind.Building) { outerKind = (AreaKind)kind; outer = pts; holes = new List<IReadOnlyList<Vec2>>(); }
+        }
+        Flush();
         uint borders = r.ReadUInt32();
         for (int i = 0; i < borders; i++) { r.ReadByte(); Str(r); r.ReadBytes(8); }
         uint cityCountries = r.ReadUInt32();
@@ -108,11 +121,29 @@ public static class MapFileReader
             raceways.Add(line);
         }
 
+        var waterways = new List<Waterway>();
+        uint wn = r.ReadUInt32();
+        for (int i = 0; i < wn; i++)
+        {
+            int kind = r.ReadByte();
+            var pts = Points(r);
+            if (kind is 1 or 2) waterways.Add(new Waterway((WaterwayKind)kind, pts));
+        }
+
         return new MapContents
         {
             Version = version, Frame = frame, Nodes = nodes, Edges = edges, Junctions = junctions, Towns = towns,
             RoadLabels = labels, Addresses = addresses, Places = places, RacewayLines = raceways,
+            Areas = areas, Waterways = waterways,
         };
+    }
+
+    static List<Vec2> Points(BinaryReader r)
+    {
+        int n = r.ReadUInt16();
+        var pts = new List<Vec2>(n);
+        for (int k = 0; k < n; k++) pts.Add(new Vec2(r.ReadSingle(), r.ReadSingle()));
+        return pts;
     }
 
     static string Str(BinaryReader r) => Encoding.UTF8.GetString(r.ReadBytes(r.ReadByte()));

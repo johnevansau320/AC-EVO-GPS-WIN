@@ -31,7 +31,12 @@ public class MapDataTests
         var s = SearchContent.Build(osm, OsmBuilder.Frame, area, g);
         Directory.CreateDirectory(dir);
         string path = Path.Combine(dir, "acevomap.bin");
-        using (var fs = File.Create(path)) MapFileWriter.Write(fs, OsmBuilder.Frame, g, s);
+        var bg = new BackgroundData(new[]
+        {
+            new AreaShape(AreaKind.Forest, new List<Vec2> { new(0, 0), new(200, 0), new(200, 200), new(0, 200) },
+                new[] { (IReadOnlyList<Vec2>)new List<Vec2> { new(50, 50), new(50, 100), new(100, 100), new(100, 50) } }),
+        }, new[] { new Waterway(WaterwayKind.River, new List<Vec2> { new(0, 300), new(400, 300) }) });
+        using (var fs = File.Create(path)) MapFileWriter.Write(fs, OsmBuilder.Frame, g, s, bg);
         return path;
     }
 
@@ -98,5 +103,20 @@ public class MapDataTests
         using (var z = new ZLibStream(fs, CompressionLevel.Fastest)) z.Write(raw);
 
         Assert.Throws<InvalidDataException>(() => MapData.Load(path));
+    }
+
+    [Fact]
+    public void Map_data_keeps_areas_and_waterways()
+    {
+        var m = MapData.Load(WriteSampleMap(TempDir()));
+
+        var a = Assert.Single(m.Areas);
+        Assert.Equal(AreaKind.Forest, a.Kind);
+        Assert.Equal(2, a.X.Length);
+        Assert.Equal(4, a.X[1].Length);
+        Assert.Equal((0f, 0f, 200f, 200f), (a.MinX, a.MinZ, a.MaxX, a.MaxZ));
+        var w = Assert.Single(m.Waterways);
+        Assert.Equal(WaterwayKind.River, w.Kind);
+        Assert.Equal(new[] { 0f, 400f }, w.X);
     }
 }

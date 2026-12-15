@@ -117,7 +117,7 @@ public class WebFixtureTests
         var g = GraphBuilder.Build(osm, OsmBuilder.Frame, area, OsmBuilder.NoneBlocked());
         var s = SearchContent.Build(osm, OsmBuilder.Frame, area, g);
         var bin = new MemoryStream();
-        MapFileWriter.Write(bin, OsmBuilder.Frame, g, s);
+        MapFileWriter.Write(bin, OsmBuilder.Frame, g, s, BackgroundData.Empty);
         string tmp = Path.Combine(MapDataTests.TempDir(), "acevomap.bin");
         Directory.CreateDirectory(Path.GetDirectoryName(tmp)!);
         File.WriteAllBytes(tmp, bin.ToArray());

@@ -88,7 +88,7 @@ public class MapStoreTests : IDisposable
         {
             truncated,
             Altered(newer, "acevomap.bin", null),
-            Altered(newer, "manifest.json", manifest.Replace("\"mapFileVersion\": 11", "\"mapFileVersion\": 12")),
+            Altered(newer, "manifest.json", manifest.Replace("\"mapFileVersion\": 12", "\"mapFileVersion\": 13")),
             Altered(newer, "calibration.json", "this is not json"),
             Altered(newer, "acevomap.bin", "ETSM garbage"),
         };

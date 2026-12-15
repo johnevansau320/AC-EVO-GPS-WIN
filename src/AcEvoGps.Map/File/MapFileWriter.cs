@@ -5,16 +5,18 @@ using AcEvoGps.Map.Build;
 namespace AcEvoGps.Map.MapFormat;
 
 /// <summary>
-/// Writes acevomap.bin: zlib-compressed "ETSM" version 11 = the ETS2-ATS GPS version 10 layout (read unchanged by the
-/// forked map view, router and navigator) followed by the AC EVO sections: geo, string table, edge names, edge way ids,
-/// addresses, places, raceways.
+/// Writes acevomap.bin: zlib-compressed "ETSM" version 12 = the ETS2-ATS GPS version 10 layout (read unchanged by the
+/// forked map view, router and navigator; its areas section holds the OSM background) followed by the AC EVO sections: geo,
+/// string table, edge names, edge way ids, addresses, places, raceways, waterways.
+/// Areas: u32 count, then per ring u8 kind (| 0x80 for a hole of the latest outer ring), u16 n, n × (f32 x, f32 z).
 /// </summary>
 public static class MapFileWriter
 {
-    public const int FileVersion = 11;
+    public const int FileVersion = 12;
+    public const byte HoleFlag = 0x80;
     const byte PoiFuel = 1, PoiParking = 3;
 
-    public static void Write(Stream output, MapFrame frame, RoadGraph graph, SearchData search)
+    public static void Write(Stream output, MapFrame frame, RoadGraph graph, SearchData search, BackgroundData background)
     {
         using var raw = new MemoryStream();
         using (var w = new BinaryWriter(raw, Encoding.UTF8, leaveOpen: true))
@@ -74,7 +76,12 @@ public static class MapFileWriter
             w.Write(0u); // company names
             w.Write((uint)search.RoadLabels.Count);
             foreach (var l in search.RoadLabels) { Str(w, l.Text); w.Write((float)l.Pos.X); w.Write((float)l.Pos.Y); }
-            w.Write(0u); // areas (landuse: a later plan)
+            w.Write((uint)background.Areas.Sum(a => 1 + a.Holes.Count));
+            foreach (var a in background.Areas)
+            {
+                Ring(w, (byte)a.Kind, a.Outer);
+                foreach (var h in a.Holes) Ring(w, (byte)((byte)a.Kind | HoleFlag), h);
+            }
             w.Write(0u); // borders
             w.Write((uint)search.Towns.Count); // city countries
             foreach (var t in search.Towns) { Str(w, t.Id); Str(w, "DE"); }
@@ -117,11 +124,22 @@ public static class MapFileWriter
                 w.Write((ushort)n);
                 for (int i = 0; i < n; i++) { w.Write((float)line[i].X); w.Write((float)line[i].Y); }
             }
+
+            w.Write((uint)background.Waterways.Count);
+            foreach (var ww in background.Waterways) Ring(w, (byte)ww.Kind, ww.Points);
         }
 
         raw.Position = 0;
         using var z = new ZLibStream(output, CompressionLevel.SmallestSize, leaveOpen: true);
         raw.CopyTo(z);
+    }
+
+    static void Ring(BinaryWriter w, byte kind, IReadOnlyList<Vec2> pts)
+    {
+        if (pts.Count > ushort.MaxValue) throw new InvalidDataException($"a background ring or line with {pts.Count} points (at most {ushort.MaxValue})");
+        w.Write(kind);
+        w.Write((ushort)pts.Count);
+        foreach (var p in pts) { w.Write((float)p.X); w.Write((float)p.Y); }
     }
 
     static int Q4(double v) => (int)Math.Floor(v * 4 + 0.5);

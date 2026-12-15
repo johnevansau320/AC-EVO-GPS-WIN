@@ -132,12 +132,13 @@ static class Program
 
         var graph = GraphBuilder.Build(osm, frame, area, blocked);
         var search = SearchContent.Build(osm, frame, area, graph);
+        var background = BackgroundBuilder.Build(osm, frame, b);
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
         string tmpMap = outPath + ".part";
         try
         {
-            using (var f = File.Create(tmpMap)) MapFileWriter.Write(f, frame, graph, search);
+            using (var f = File.Create(tmpMap)) MapFileWriter.Write(f, frame, graph, search, background);
             File.Move(tmpMap, outPath, overwrite: true);
         }
         finally
@@ -182,6 +183,9 @@ static class Program
             Console.WriteLine($"Nordschleife: {p.Name} at ({p.Pos.X:F1}, {p.Pos.Y:F1}) = {lat:F7}, {lon:F7}");
         }
         Console.WriteLine($"Places: {string.Join(", ", m.Places.GroupBy(p => p.Kind).Select(g => $"{g.Count()} {g.Key}"))}");
+        Console.WriteLine($"Areas: {m.Areas.Count} ({string.Join(", ", m.Areas.GroupBy(x => x.Kind).Select(g => $"{g.Count()} {g.Key}"))}), " +
+                          $"holes {m.Areas.Sum(x => x.Holes.Count)}, {m.Areas.Sum(x => x.Outer.Count + x.Holes.Sum(h => h.Count))} points; " +
+                          $"waterways {m.Waterways.Count} ({string.Join(", ", m.Waterways.GroupBy(x => x.Kind).Select(g => $"{g.Count()} {g.Key}"))})");
         return 0;
     }
 

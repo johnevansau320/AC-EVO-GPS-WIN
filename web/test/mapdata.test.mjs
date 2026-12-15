@@ -33,7 +33,7 @@ test('Rejects_other_versions', async () => {
   const raw = inflateSync(bin);
   raw.writeUInt16LE(10, 4);
   const { MapData } = load(['units.js', 'mapdata.js'], ['MapData']);
-  await assert.rejects(MapData.load(buf(deflateSync(raw))), { message: 'This map file is version 10; this app reads version 11. Update the Windows app and reload.' });
+  await assert.rejects(MapData.load(buf(deflateSync(raw))), { message: 'This map file is version 10; this app reads version 12. Update the Windows app and reload.' });
 });
 
 test('Truncated_file_fails_with_a_message', async () => {

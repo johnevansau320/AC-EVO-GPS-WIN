@@ -16,11 +16,11 @@ public sealed record Poi(int Type, float X, float Z)
 /// <summary>A road-number shield ("B 258", "A 61") placed on the map.</summary>
 public sealed record MapRoadLabel(string Text, float X, float Z);
 
-/// <summary>A lot / yard / green patch outline (none on the free-roam map; kept for the ATS map view).</summary>
+/// <summary>A background area (OSM land use, water, building): ring 0 is the outer ring, the rest are holes. Bounds are the outer ring's.</summary>
 public sealed class MapArea
 {
-    public byte Color;
-    public float[] X = Array.Empty<float>(), Z = Array.Empty<float>();
+    public AreaKind Kind;
+    public float[][] X = Array.Empty<float[]>(), Z = Array.Empty<float[]>();
     public float MinX, MinZ, MaxX, MaxZ;
 }
 
@@ -76,6 +76,8 @@ public sealed class MapData
     /// <summary>Raceway lines (the Nordschleife and its pit lanes), one array per line: drawn, never routed.</summary>
     public List<float[]> RacewayX = new(), RacewayZ = new();
     public List<MapArea> Areas = new();
+    /// <summary>Rivers and streams, drawn as lines under the roads.</summary>
+    public List<(WaterwayKind Kind, float[] X, float[] Z)> Waterways = new();
 
     // per-point lift and lane data of the ATS maps: the free-roam map has none
     public byte[] PtLift = Array.Empty<byte>();
@@ -135,6 +137,19 @@ public sealed class MapData
             m.RacewayX.Add(line.Select(p => (float)p.X).ToArray());
             m.RacewayZ.Add(line.Select(p => (float)p.Y).ToArray());
         }
+        foreach (var a in c.Areas)
+        {
+            var rings = new[] { a.Outer }.Concat(a.Holes).ToList();
+            var area = new MapArea
+            {
+                Kind = a.Kind,
+                X = rings.Select(r => r.Select(p => (float)p.X).ToArray()).ToArray(),
+                Z = rings.Select(r => r.Select(p => (float)p.Y).ToArray()).ToArray(),
+            };
+            area.MinX = area.X[0].Min(); area.MaxX = area.X[0].Max(); area.MinZ = area.Z[0].Min(); area.MaxZ = area.Z[0].Max();
+            m.Areas.Add(area);
+        }
+        foreach (var w in c.Waterways) m.Waterways.Add((w.Kind, w.Points.Select(p => (float)p.X).ToArray(), w.Points.Select(p => (float)p.Y).ToArray()));
         m.BuildIndexes();
         return m;
     }

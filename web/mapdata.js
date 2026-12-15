@@ -18,12 +18,12 @@ class MapData {
     return MapData.parse(raw);
   }
 
-  /** Reads the "ETSM" version 11 layout written by src/AcEvoGps.Map/File/MapFileWriter.cs (already inflated). */
+  /** Reads the "ETSM" version 12 layout written by src/AcEvoGps.Map/File/MapFileWriter.cs (already inflated). */
   static parse(raw) {
     const u8 = new Uint8Array(raw);
     if (u8.length < 24 || String.fromCharCode(u8[0], u8[1], u8[2], u8[3]) !== 'ETSM') throw new Error('This is not an AC EVO GPS map file');
     const ver = new DataView(raw).getUint16(4, true);
-    if (ver !== 11) throw new Error('This map file is version ' + ver + '; this app reads version 11. Update the Windows app and reload.');
+    if (ver !== 12) throw new Error('This map file is version ' + ver + '; this app reads version 12. Update the Windows app and reload.');
     try { return MapData.read(raw); } catch (e) {
       if (e instanceof RangeError) throw new Error('The map file is damaged - reload the page, or install the map again in the Windows app');
       throw e;
@@ -93,17 +93,25 @@ class MapData {
     m.roadLabels = [];
     const rn = u32();
     for (let i = 0; i < rn; i++) { const text = str(); m.roadLabels.push({ text, x: f32(), z: f32() }); }
+    // background areas: per ring u8 kind (| 0x80 = a hole of the latest outer ring), u16 n, n x (f32 x, f32 z); ring 0 is the outer ring
     m.areas = [];
     const an = u32();
+    let cur = null;
     for (let i = 0; i < an; i++) {
-      const color = u8[o], np = dv.getUint16(o + 1, true); o += 3;
+      const kb = u8[o], np = dv.getUint16(o + 1, true); o += 3;
       const xs = new Float32Array(np), zs = new Float32Array(np);
+      for (let k = 0; k < np; k++) { xs[k] = f32(); zs[k] = f32(); }
+      const kind = kb & 0x7f;
+      if (kb & 0x80) { if (cur && cur.kind === kind) { cur.xs.push(xs); cur.zs.push(zs); } continue; }   // a hole without its outer ring is skipped
+      cur = null;
+      if (kind < 1 || kind > 9 || np < 3) continue;
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (let k = 0; k < np; k++) {
-        const x = f32(), z = f32(); xs[k] = x; zs[k] = z;
+        const x = xs[k], z = zs[k];
         if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
       }
-      m.areas.push({ color, xs, zs, x0, x1, z0, z1 });
+      cur = { kind, xs: [xs], zs: [zs], x0, x1, z0, z1 };
+      m.areas.push(cur);
     }
     const bn = u32(); for (let i = 0; i < bn; i++) { o++; str(); o += 8; }   // borders: none
     const ccn = u32(); for (let i = 0; i < ccn; i++) { str(); str(); }      // the towns' country ("DE")
@@ -139,6 +147,15 @@ class MapData {
       const xs = new Float32Array(np), zs = new Float32Array(np);
       for (let k = 0; k < np; k++) { xs[k] = f32(); zs[k] = f32(); }
       m.racewayX.push(xs); m.racewayZ.push(zs);
+    }
+    // rivers (1) and streams (2)
+    m.waterways = [];
+    const wn = u32();
+    for (let i = 0; i < wn; i++) {
+      const kind = u8[o], np = dv.getUint16(o + 1, true); o += 3;
+      const xs = new Float32Array(np), zs = new Float32Array(np);
+      for (let k = 0; k < np; k++) { xs[k] = f32(); zs[k] = f32(); }
+      if (kind === 1 || kind === 2) m.waterways.push({ kind, xs, zs });
     }
     // points of interest and the Nordschleife come from the places (kinds: 1 Nordschleife, 2 fuel, 3 parking, 4 named)
     m.pois = [];

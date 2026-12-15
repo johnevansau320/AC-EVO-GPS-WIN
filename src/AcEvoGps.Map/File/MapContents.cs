@@ -15,4 +15,6 @@ public sealed class MapContents
     public IReadOnlyList<Address> Addresses { get; init; } = Array.Empty<Address>();
     public IReadOnlyList<Place> Places { get; init; } = Array.Empty<Place>();
     public IReadOnlyList<IReadOnlyList<Vec2>> RacewayLines { get; init; } = Array.Empty<IReadOnlyList<Vec2>>();
+    public IReadOnlyList<AreaShape> Areas { get; init; } = Array.Empty<AreaShape>();
+    public IReadOnlyList<Waterway> Waterways { get; init; } = Array.Empty<Waterway>();
 }

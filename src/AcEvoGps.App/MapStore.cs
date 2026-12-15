@@ -36,7 +36,7 @@ public sealed record InstalledMap(PackageVersion Version, string Dir, string Map
 /// </summary>
 public sealed class MapStore
 {
-    public const int MapFileVersion = 11;
+    public const int MapFileVersion = 12;
     static readonly string[] PackageFiles = { "acevomap.bin", "manifest.json", "playable-area.json", "not-drivable.json", "calibration.json", "ATTRIBUTION.txt" };
 
     readonly string root;

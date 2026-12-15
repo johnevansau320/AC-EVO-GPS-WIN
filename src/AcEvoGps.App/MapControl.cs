@@ -435,9 +435,9 @@ public sealed class MapControl : FrameworkElement
                 using (var c = g.Open())
                 {
                     pts.Clear();
-                    for (int k = 0; k < a.X.Length; k++)
+                    for (int k = 0; k < a.X[0].Length; k++)
                     {
-                        var q = P(a.X[k], a.Z[k]);
+                        var q = P(a.X[0][k], a.Z[0][k]);
                         if (tilted && q.Sc < 0.28) { ok = false; break; }
                         pts.Add(new Point(q.X, q.Y));
                     }
@@ -445,7 +445,7 @@ public sealed class MapControl : FrameworkElement
                 }
                 if (!ok) continue;
                 g.Freeze();
-                dc.DrawGeometry(AreaBrush[Math.Min(3, (int)a.Color)], null, g);
+                dc.DrawGeometry(AreaBrush[Math.Min(3, (int)a.Kind & 3)], null, g);
             }
 
         // roads: outline pass, then fill pass (per class, per depth band so far roads get thinner).
