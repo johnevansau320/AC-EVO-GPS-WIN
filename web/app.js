@@ -10,7 +10,8 @@ const ls = {
 const fmt = (v, d = 0) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 // ---------------------------------------------------------------------------- state --
-let map = null, router = null, nav = null, car = null, search = null;
+let map = null, router = null, nav = null, car = null, search = null, raceway = null;
+const gate = new GuidanceGate();
 const motion = new MotionFilter();
 let routeMode = ROUTE_MODES.find((m) => m.key === ls.get('mode', 'FASTEST')) || ROUTE_MODES[0];
 let hasDest = false, destX = 0, destZ = 0, destName = '', destIsPoi = false;
@@ -163,7 +164,7 @@ function useMap(m) {
   rt.mode = routeMode;
   rt.setAvoid(avoidPoints);
   rt.setBlockedWays(notDrivable.map((e) => e.wayId));
-  map = m; router = rt; nav = new Navigator(m, rt); search = new PlaceSearch(m);
+  map = m; router = rt; nav = new Navigator(m, rt); search = new PlaceSearch(m); raceway = new RacewayDetector(m, rt);
   mapView.map = m;
 }
 
@@ -211,7 +212,8 @@ function onCar(s) {
   mapView.hasFix = s.hasPosition;
   if (hadFix && !s.hasPosition && map && mapView.showOverview) mapView.showOverview(motion.x, motion.z);   // the game stopped: keep showing the map there
   mapView.speedKmh = s.speedKmh;
-  statusMsg = statusText(s.status, place);
+  const gs = gate.update(s.status, driving && !!raceway && raceway.onRaceway(motion.x, motion.z), now);
+  statusMsg = gs === 'onRaceway' ? 'On the Nordschleife' : statusText(s.status, place);
   $('status').textContent = statusMsg;
   $('speed').textContent = Math.round(Math.max(0, Units.speed(s.speedKmh)));
   if (driving && router && router.speedLimitAt) s.speedLimitKmh = router.speedLimitAt(motion.x, motion.z, motion.bearing);
@@ -219,7 +221,8 @@ function onCar(s) {
   if (s.speedLimitKmh > 0) { lim.textContent = Math.round(Units.speed(s.speedLimitKmh)); lim.style.visibility = 'visible'; } else lim.style.visibility = 'hidden';
   trackDrive(s, now);
   if (tripOpen) updateTrip();
-  if (driving) { updatePlace(now); navTick(); }
+  if (driving) updatePlace(now);
+  if (gs === 'guide' && s.hasPosition) navTick();   // held: the route stays as it is, nothing is said and nothing counts as off route
 }
 const hasCarPosition = () => !!(car && car.hasPosition);
 
