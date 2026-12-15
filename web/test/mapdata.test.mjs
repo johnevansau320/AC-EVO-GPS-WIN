@@ -47,3 +47,11 @@ test('Without_DecompressionStream_the_message_names_the_browser_versions', async
   const { MapData } = load(['units.js', 'mapdata.js'], ['MapData'], { DecompressionStream: undefined });
   await assert.rejects(MapData.load(buf(bin)), { message: 'This browser cannot read the map. It needs Safari / iPadOS 16.4 or later, or a current Chrome, Edge or Firefox.' });
 });
+
+test('Background_matches_the_fixture', async () => {
+  const { MapData } = load(['units.js', 'mapdata.js'], ['MapData']);
+  const m = await MapData.load(buf(bin));
+  const r2 = (v) => Math.round(v * 100) / 100;
+  assert.deepEqual(plain(m.areas.map((a) => ({ kind: a.kind, rings: a.xs.map((r) => r.length), first: [r2(a.xs[0][0]), r2(a.zs[0][0])] }))), expect.areas);
+  assert.deepEqual(plain(m.waterways.map((w) => ({ kind: w.kind, points: w.xs.length }))), expect.waterways);
+});

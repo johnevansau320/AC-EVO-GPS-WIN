@@ -740,6 +740,93 @@
       "lon": 6.8108642
     }
   ],
+  "areas": [
+    {
+      "kind": 3,
+      "rings": [
+        4,
+        4
+      ],
+      "first": [
+        1200,
+        1200
+      ]
+    },
+    {
+      "kind": 8,
+      "rings": [
+        4
+      ],
+      "first": [
+        2460,
+        -1540
+      ]
+    },
+    {
+      "kind": 9,
+      "rings": [
+        4
+      ],
+      "first": [
+        -2956,
+        -266
+      ]
+    }
+  ],
+  "waterways": [
+    {
+      "kind": 2,
+      "points": 3
+    }
+  ],
+  "palettes": {
+    "osm": {
+      "bg": "#f2efe9",
+      "farmland": "#eef0d5",
+      "grass": "#cdebb0",
+      "forest": "#add19e",
+      "residential": "#e0dfdf",
+      "commercial": "#f2dad9",
+      "industrial": "#ebdbe8",
+      "parking": "#eeeeee",
+      "water": "#aad3df",
+      "building": "#d9d0c9",
+      "waterway": "#aad3df",
+      "road0": "#ffffff",
+      "casing0": "#b0b0b0",
+      "road1": "#fcd6a4",
+      "casing1": "#c08a40",
+      "road2": "#e892a2",
+      "casing2": "#c0506a",
+      "road3": "#ffffff",
+      "casing3": "#b0b0b0",
+      "text": "#282830",
+      "halo": "#ffffff"
+    },
+    "dark": {
+      "bg": "#222836",
+      "farmland": "#283040",
+      "grass": "#2a3a3a",
+      "forest": "#24382f",
+      "residential": "#30374a",
+      "commercial": "#3a3446",
+      "industrial": "#34344a",
+      "parking": "#38404f",
+      "water": "#1d4560",
+      "building": "#424a5c",
+      "waterway": "#2a5a7a",
+      "road0": "#466080",
+      "casing0": "#1a202c",
+      "road1": "#547296",
+      "casing1": "#1a202c",
+      "road2": "#ecbe5a",
+      "casing2": "#785418",
+      "road3": "#405876",
+      "casing3": "#1a202c",
+      "text": "#dce2ec",
+      "halo": "#0a0c14"
+    }
+  },
   "telemetry": {
     "driving": {
       "game": {

@@ -40,6 +40,9 @@ let driveBase = 0, driveMs = 0, driveMaxKmh = 0, lastDriveMs = 0;
 let tripOpen = false, statusMsg = '';
 
 const mapView = new MapView($('map'));
+// Settings > Map style: 'osm' (OpenStreetMap, light; the default) or 'dark'
+mapView.style = ls.get('map_style', 'osm') === 'dark' ? 'dark' : 'osm';
+function setMapStyle(st) { st = st === 'dark' ? 'dark' : 'osm'; ls.set('map_style', st); mapView.style = st; }
 const telemetry = new TelemetryClient(onCar, (t) => { statusMsg = t; $('status').textContent = t; });
 
 // ------------------------------------------------------------------------------ voice --
@@ -714,6 +717,10 @@ function showSettings() {
       [['metric', 'Metric: km, km/h, metres'], ['imperial', 'Imperial: miles, mph, feet']].forEach(([id, t]) => {
         const l = document.createElement('label'); l.innerHTML = '<input type="radio" name="un" value="' + id + '"' + (Units.choice === id ? ' checked' : '') + '> ' + t; body.appendChild(l);
       });
+      h('Map style');
+      [['osm', 'OpenStreetMap'], ['dark', 'Dark']].forEach(([id, t]) => {
+        const l = document.createElement('label'); l.innerHTML = '<input type="radio" name="ms" value="' + id + '"' + (mapView.style === id ? ' checked' : '') + '> ' + t; body.appendChild(l);
+      });
       const help = document.createElement('div'); help.style.cssText = 'font-size:12px;color:#aab3c0;margin-top:10px';
       help.textContent = 'The car position and the map come from AC EVO GPS on your PC. On iPad: Settings > Display > Auto-Lock > Never, and use Share > Add to Home Screen for a full-screen app.';
       body.appendChild(help);
@@ -731,6 +738,8 @@ function saveSettings() {
     $('speedUnit').textContent = Units.speedUnit;
     if (tripOpen) updateTrip(); navTick();
   }
+  const ms = body.querySelector('input[name=ms]:checked');
+  if (ms) setMapStyle(ms.value);
   const vo = body.querySelector('input[name=vo]:checked');
   if (vo) { voice.output = parseInt(vo.value, 10); ls.set('voice_out', voice.output); }
   voice.enabled = !!($('setVoice') || {}).checked; ls.set('voice', voice.enabled); updateVoiceButton();

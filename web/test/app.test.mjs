@@ -110,3 +110,15 @@ test('A_failed_first_map_load_is_tried_again', async () => {
   retries[0]();
   await until(() => run(g, '!!map'), 'the map');
 });
+
+test('Map_style_setting_is_saved_and_applied', async () => {
+  const { g } = await pageWithMap();
+  assert.equal(run(g, 'mapView.style'), 'osm', 'OpenStreetMap is the default');
+  run(g, "setMapStyle('dark')");
+  assert.equal(run(g, 'mapView.style'), 'dark');
+  assert.equal(run(g, "ls.get('map_style', null)"), 'dark');
+  const store = memoryStorage();
+  store.setItem('acevogps.map_style', JSON.stringify('x'));
+  const g2 = load(indexScripts(), [], { localStorage: store, setTimeout: () => 0 });
+  assert.equal(run(g2, 'mapView.style'), 'osm', 'an unknown stored style reads as osm');
+});

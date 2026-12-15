@@ -464,7 +464,13 @@ public sealed class MapControl : FrameworkElement
             {
                 flat.Clear();
                 float[] xs = a.X[r], zs = a.Z[r];
-                for (int i = 0; i < xs.Length; i++) { var f = Flat(xs[i], zs[i]); flat.Add(new Point(f.X, f.Y)); }
+                double lx = 1e30, ly = 1e30;   // level of detail: points under 1 px from the last one kept are left out
+                for (int i = 0; i < xs.Length; i++)
+                {
+                    var f = Flat(xs[i], zs[i]);
+                    if (Math.Abs(f.X - lx) + Math.Abs(f.Y - ly) < 1) continue;
+                    flat.Add(new Point(f.X, f.Y)); lx = f.X; ly = f.Y;
+                }
                 List<Point> ring = flat;
                 if (tilted) { RingClip.ClipBelow(flat, yCut, cut); ring = cut; }
                 if (ring.Count < 3) continue;

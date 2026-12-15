@@ -2,7 +2,40 @@
 /* Heading-up road map on a canvas: roads, route, waypoints, POIs, next-maneuver marker and the car.
  * Drag to look around (Recentre returns), pinch or +/- to zoom, long-press to pick a point. */
 
-const MAP_STYLE = { bg: 'rgb(34,40,54)' };
+/** The two map styles (Settings > Map style). The Windows and Android apps hold the same values: the C#-written fixture checks them. */
+const MAP_STYLES = {
+  osm: {
+    bg: '#f2efe9', farmland: '#eef0d5', grass: '#cdebb0', forest: '#add19e', residential: '#e0dfdf', commercial: '#f2dad9', industrial: '#ebdbe8',
+    parking: '#eeeeee', water: '#aad3df', building: '#d9d0c9', waterway: '#aad3df', road0: '#ffffff', casing0: '#b0b0b0', road1: '#fcd6a4',
+    casing1: '#c08a40', road2: '#e892a2', casing2: '#c0506a', road3: '#ffffff', casing3: '#b0b0b0', text: '#282830', halo: '#ffffff',
+  },
+  dark: {
+    bg: '#222836', farmland: '#283040', grass: '#2a3a3a', forest: '#24382f', residential: '#30374a', commercial: '#3a3446', industrial: '#34344a',
+    parking: '#38404f', water: '#1d4560', building: '#424a5c', waterway: '#2a5a7a', road0: '#466080', casing0: '#1a202c', road1: '#547296',
+    casing1: '#1a202c', road2: '#ecbe5a', casing2: '#785418', road3: '#405876', casing3: '#1a202c', text: '#dce2ec', halo: '#0a0c14',
+  },
+};
+/** Area kinds 1..9 (the map file's values; also the draw order) to palette keys. */
+const AREA_KEYS = [null, 'farmland', 'grass', 'forest', 'residential', 'commercial', 'industrial', 'parking', 'water', 'building'];
+/** '#rrggbb' + alpha -> 'rgba(r,g,b,a)'. */
+function rgba(hex, a) { return 'rgba(' + parseInt(hex.slice(1, 3), 16) + ',' + parseInt(hex.slice(3, 5), 16) + ',' + parseInt(hex.slice(5, 7), 16) + ',' + a + ')'; }
+
+/**
+ * Cuts a ring (flat screen coordinates) at the near edge of the tilted view: keeps the part with y >= yCut (Sutherland-Hodgman),
+ * so a big area that reaches past what is drawn is still filled up to that edge.
+ */
+function clipBelow(fx, fy, yCut) {
+  const xs = [], ys = [], n = fx.length;
+  if (!n) return { xs, ys };
+  let px = fx[n - 1], py = fy[n - 1], pin = py >= yCut;
+  for (let i = 0; i < n; i++) {
+    const x = fx[i], y = fy[i], cin = y >= yCut;
+    if (cin !== pin) { const t = (yCut - py) / (y - py); xs.push(px + (x - px) * t); ys.push(yCut); }
+    if (cin) { xs.push(x); ys.push(y); }
+    px = x; py = y; pin = cin;
+  }
+  return { xs, ys };
+}
 
 /**
  * The game's road pieces do not meet exactly: a road ends on its centre line while the junction piece after it starts on the lane, a few metres to the side. Drawn as is, the route steps sideways at every join. Both sides of a join are eased towards its middle over a short stretch (only points move, so indices into the line stay valid).
@@ -87,10 +120,8 @@ class MapView {
     this.free = false; this.freeCx = 0; this.freeCz = 0; this.freeBearing = 0;
     this.showPoiTypes = new Set([POI.FUEL, POI.PARKING]);
     this.widthsM = [7, 11, 18, 8];
-    // road atlas look: steel-blue roads with a darker outline on a slate background
-    this.colors = ['rgb(70,96,128)', 'rgb(84,114,150)', 'rgb(236,190,90)', 'rgb(64,88,118)'];
-    this.casings = ['rgb(26,32,44)', 'rgb(26,32,44)', 'rgb(120,84,24)', 'rgb(26,32,44)'];
-    this.areaColors = ['rgb(52,64,84)', 'rgb(226,190,136)', 'rgb(212,160,92)', 'rgb(112,160,104)'];
+    this.style = 'osm';   // the map style: a key of MAP_STYLES (an unknown one draws as 'osm')
+    this.colors = []; this.casings = [];   // the style's road colours, set at every frame
     this.bufs = [[], [], [], []];
     this.tilt = 0; this.tiltMax = 52 * Math.PI / 180; this.driving = false; this.speedKmh = 0; this.dragging = false;
     this.emptyText = 'Loading the map from your PC…'; // shown while there is no map (or the reason there is none)
@@ -239,9 +270,10 @@ class MapView {
     const target = this.driving && !this.free && this.hasFix && m && !this.dragging && !this.planMode ? this.tiltMax : 0;
     this.tilt += Math.max(-dt * 1.6, Math.min(dt * 1.6, target - this.tilt));
     const tilted = this.tilt >= 0.001;
-    const st = MAP_STYLE;
+    const st = MAP_STYLES[this.style] || MAP_STYLES.osm;
+    this.colors = [st.road0, st.road1, st.road2, st.road3]; this.casings = [st.casing0, st.casing1, st.casing2, st.casing3];
     c.fillStyle = st.bg; c.fillRect(0, 0, W, H);
-    c.textAlign = 'center'; c.font = '16px sans-serif'; c.fillStyle = 'rgba(220,226,236,0.86)';
+    c.textAlign = 'center'; c.font = '16px sans-serif'; c.fillStyle = st.text;
     if (!m) { c.fillText(this.emptyText, W / 2, H / 2); return; }
     if (this.overview && this.hasFix) { this.overview = false; this.free = false; if (this.onFreeChanged) this.onFreeChanged(false); }   // the car has a position: follow it
     if (!this.hasFix && !this.planMode && !this.free) { c.fillText('Waiting for the car position…', W / 2, H / 2); return; }
@@ -267,20 +299,67 @@ class MapView {
     const BF = [1, 0.72, 0.55, 0.42, 0.3];
     const band = (sc) => (sc >= 0.8 ? 0 : sc >= 0.62 ? 1 : sc >= 0.48 ? 2 : sc >= 0.36 ? 3 : 4);
 
-    // lots, yards and green patches under the roads
-    if (zoomFactor > 0.4) {
-      for (const a of m.areas) {
-        if (a.x1 < cx - radius || a.x0 > cx + radius || a.z1 < cz - radius || a.z0 > cz + radius) continue;
-        c.beginPath();
-        let ok = true;
-        for (let k = 0; k < a.xs.length; k++) {
-          const q = proj(a.xs[k], a.zs[k]);
-          if (tilted && q[2] < 0.28) { ok = false; break; }
-          if (k === 0) c.moveTo(q[0], q[1]); else c.lineTo(q[0], q[1]);
+    // the OpenStreetMap background: one nonzero fill per area kind, in kind order (holes are wound the other way, so they stay open)
+    const flatX = (wx, wz) => px + ((wx - cx) * cs + (wz - cz) * sn) * s;
+    const flatY = (wx, wz) => py - ((wx - cx) * sn - (wz - cz) * cs) * s;
+    let yCut = -Infinity;   // tilted: rings are cut where the view's scale falls to 0.28 (the near edge of what is drawn)
+    if (tilted) {
+      let lo = py - 20 * H, hi = py;
+      if (this.warp(px, lo, px, py, E)[2] >= 0.28) yCut = lo;
+      else { for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (this.warp(px, mid, px, py, E)[2] >= 0.28) hi = mid; else lo = mid; } yCut = hi; }
+    }
+    const byKind = [];
+    for (const a of m.areas || []) {
+      if (a.x1 < cx - radius || a.x0 > cx + radius || a.z1 < cz - radius || a.z0 > cz + radius) continue;
+      if ((a.x1 - a.x0) * s < 2 && (a.z1 - a.z0) * s < 2) continue;   // under 2 px: skipped
+      if (a.kind < 1 || a.kind > 9) continue;
+      (byKind[a.kind] || (byKind[a.kind] = [])).push(a);
+    }
+    for (let k = 1; k <= 9; k++) {
+      if (!byKind[k]) continue;
+      c.beginPath();
+      let any = false;
+      for (const a of byKind[k]) {
+        for (let r = 0; r < a.xs.length; r++) {
+          // flat screen points, leaving out those under 1 px from the last one kept (the level of detail: far fewer points zoomed out)
+          const xs = a.xs[r], zs = a.zs[r], n = xs.length;
+          let fx = [], fy = [], lx = 1e30, ly = 1e30;
+          for (let i = 0; i < n; i++) {
+            const dx = xs[i] - cx, dz = zs[i] - cz, x = px + (dx * cs + dz * sn) * s, y = py - (dx * sn - dz * cs) * s;
+            if (Math.abs(x - lx) + Math.abs(y - ly) < 1) continue;
+            fx.push(x); fy.push(y); lx = x; ly = y;
+          }
+          if (tilted) { const cut = clipBelow(fx, fy, yCut); fx = cut.xs; fy = cut.ys; }
+          if (fx.length < 3) continue;
+          if (!tilted) {
+            c.moveTo(fx[0], fy[0]);
+            for (let i = 1; i < fx.length; i++) c.lineTo(fx[i], fy[i]);
+          } else {
+            for (let i = 0; i < fx.length; i++) {
+              const q = this.warp(fx[i], fy[i], px, py, E);
+              if (i === 0) c.moveTo(q[0], q[1]); else c.lineTo(q[0], q[1]);
+            }
+          }
+          any = true;   // no closePath: fill closes each ring itself, and closePath is slow on paths with many rings in Chrome
         }
-        if (!ok) continue;
-        c.closePath(); c.fillStyle = this.areaColors[Math.min(3, a.color)]; c.fill();
       }
+      if (any) { c.fillStyle = st[AREA_KEYS[k]]; c.fill('nonzero'); }
+    }
+    // rivers and streams (streams only from 0.25 px per metre)
+    for (const w of m.waterways || []) {
+      const river = w.kind === 1;
+      if (!river && s < 0.25) continue;
+      c.beginPath();
+      let open = false, any = false;
+      for (let i = 0; i < w.xs.length; i++) {
+        const dx = w.xs[i] - cx, dz = w.zs[i] - cz, fx = flatX(w.xs[i], w.zs[i]), fy = flatY(w.xs[i], w.zs[i]);
+        if (dx * dx + dz * dz > radius * radius || fy < yCut) { open = false; continue; }
+        const q = this.warp(fx, fy, px, py, E);
+        if (!open) { c.moveTo(q[0], q[1]); open = true; } else { c.lineTo(q[0], q[1]); any = true; }
+      }
+      if (!any) continue;
+      c.strokeStyle = st.waterway; c.lineWidth = Math.max((river ? 6 : 2) * s, river ? 1.5 : 1); c.lineJoin = 'round'; c.lineCap = 'round';
+      c.stroke();
     }
 
     // roads: outline pass, then fill pass; far roads (per depth band) are drawn thinner.
@@ -450,8 +529,8 @@ class MapView {
         const name = ci.name.toUpperCase();
         at(q[0], q[1], fs(q[2]), () => {
           c.font = 'bold ' + size + 'px sans-serif';
-          c.fillStyle = 'rgba(10,12,20,0.6)'; c.fillText(name, q[0] + 1.5, q[1] + 1.5);
-          c.fillStyle = 'rgba(236,224,228,0.9)'; c.fillText(name, q[0], q[1]);
+          c.fillStyle = rgba(st.halo, 0.66); c.fillText(name, q[0] + 1.5, q[1] + 1.5);
+          c.fillStyle = st.text; c.fillText(name, q[0], q[1]);
         });
       }
       c.textBaseline = 'alphabetic';
@@ -519,14 +598,14 @@ class MapView {
       const sT = Math.sin(this.tilt), cT = Math.cos(this.tilt);
       const yFar = py - yMax * cT * (E / (E + yMax * sT)), fadeTo = Math.max(yFar + 60, H * 0.2);
       const g = c.createLinearGradient(0, 0, 0, fadeTo), a = Math.min(1, this.tilt / this.tiltMax);
-      g.addColorStop(0, st.bg); g.addColorStop(0.35, 'rgba(34,40,54,' + a + ')'); g.addColorStop(1, 'rgba(34,40,54,0)');
+      g.addColorStop(0, st.bg); g.addColorStop(0.35, rgba(st.bg, a)); g.addColorStop(1, rgba(st.bg, 0));
       c.fillStyle = g; c.fillRect(0, 0, W, fadeTo);
     }
     // OpenStreetMap licence: the attribution stays visible on every map view
     c.font = '11px sans-serif'; c.textAlign = 'right'; c.textBaseline = 'alphabetic';
     const attr = '© OpenStreetMap contributors', aw = c.measureText(attr).width, ay = H - this.bottomInset - 4;
-    c.fillStyle = 'rgba(20,24,32,0.7)'; c.fillRect(W - aw - 10, ay - 15, aw + 10, 19);
-    c.fillStyle = 'rgba(220,226,236,0.9)'; c.fillText(attr, W - 5, ay);
+    c.fillStyle = rgba(st.halo, 0.6); c.fillRect(W - aw - 10, ay - 15, aw + 10, 19);
+    c.fillStyle = st.text; c.fillText(attr, W - 5, ay);
     c.textAlign = 'center';
     // car (flat at the pivot)
     if (this.planMode || !this.hasFix) return;   // no car position: no car marker

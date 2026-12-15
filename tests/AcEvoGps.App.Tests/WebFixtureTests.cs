@@ -62,7 +62,19 @@ public class WebFixtureTests
         .Node(45, -2500, 50, "amenity", "fuel", "brand", "Aral")
         .Node(46, 2900, 100, "amenity", "fuel", "brand", "Aral")
         .Node(47, 1500, 2950, "amenity", "parking", "name", "Parkplatz Brünnchen")
-        .Node(48, 2500, 2900, "amenity", "cafe", "name", "Café <b>&\"Ring\"");
+        .Node(48, 2500, 2900, "amenity", "cafe", "name", "Café <b>&\"Ring\"")
+        // the background: a forest with a clearing (a multipolygon) east of the roundabout, a house in Adenau, a lake and a stream
+        .Node(600, 1200, -1800).Node(601, 1800, -1800).Node(602, 1800, -1200).Node(603, 1200, -1200)
+        .Node(604, 1450, -1550).Node(605, 1550, -1550).Node(606, 1550, -1450).Node(607, 1450, -1450)
+        .WayWithId(600, new long[] { 600, 601, 602 }).WayWithId(601, new long[] { 602, 603, 600 })
+        .WayWithId(602, new long[] { 604, 605, 606, 607, 604 })
+        .Relation(600, new[] { ("way", 600L, "outer"), ("way", 601L, "outer"), ("way", 602L, "inner") }, "type", "multipolygon", "natural", "wood")
+        .Node(610, -2956, 254).Node(611, -2944, 254).Node(612, -2944, 266).Node(613, -2956, 266)
+        .WayWithId(610, new long[] { 610, 611, 612, 613, 610 }, "building", "house")
+        .Node(620, 2460, 1460).Node(621, 2540, 1460).Node(622, 2540, 1540).Node(623, 2460, 1540)
+        .WayWithId(620, new long[] { 620, 621, 622, 623, 620 }, "natural", "water")
+        .Node(630, -1000, 1500).Node(631, 0, 1520).Node(632, 1000, 1500)
+        .WayWithId(630, new long[] { 630, 631, 632 }, "waterway", "stream");
 
     /// <summary>Way ids whose edges the JS reader must give exactly.</summary>
     static readonly long[] EdgeWays = { 70, 71, 84, 90, 91 };
@@ -117,7 +129,7 @@ public class WebFixtureTests
         var g = GraphBuilder.Build(osm, OsmBuilder.Frame, area, OsmBuilder.NoneBlocked());
         var s = SearchContent.Build(osm, OsmBuilder.Frame, area, g);
         var bin = new MemoryStream();
-        MapFileWriter.Write(bin, OsmBuilder.Frame, g, s, BackgroundData.Empty);
+        MapFileWriter.Write(bin, OsmBuilder.Frame, g, s, BackgroundBuilder.Build(osm, OsmBuilder.Frame, new[] { 50.30, 6.85, 50.42, 7.05 }));
         string tmp = Path.Combine(MapDataTests.TempDir(), "acevomap.bin");
         Directory.CreateDirectory(Path.GetDirectoryName(tmp)!);
         File.WriteAllBytes(tmp, bin.ToArray());
@@ -269,6 +281,29 @@ public class WebFixtureTests
                 w.WriteStartObject(); w.WriteNumber("x", x); w.WriteNumber("z", z); w.WriteNumber("lat", Math.Round(lat, 7)); w.WriteNumber("lon", Math.Round(lon, 7)); w.WriteEndObject();
             }
             w.WriteEndArray();
+
+            // the background, in file order: kind, the ring point counts, the outer ring's first point
+            w.WriteStartArray("areas");
+            foreach (var a in m.Areas)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("kind", (int)a.Kind);
+                w.WriteStartArray("rings"); foreach (var r in a.X) w.WriteNumberValue(r.Length); w.WriteEndArray();
+                w.WriteStartArray("first"); w.WriteNumberValue(R(a.X[0][0])); w.WriteNumberValue(R(a.Z[0][0])); w.WriteEndArray();
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("waterways");
+            foreach (var (kind, xs, _) in m.Waterways) { w.WriteStartObject(); w.WriteNumber("kind", (int)kind); w.WriteNumber("points", xs.Length); w.WriteEndObject(); }
+            w.WriteEndArray();
+            w.WriteStartObject("palettes");
+            foreach (var (name, pal) in new[] { ("osm", MapStyles.Osm), ("dark", MapStyles.Dark) })
+            {
+                w.WriteStartObject(name);
+                foreach (var (k, v) in MapStyles.Hex(pal)) w.WriteString(k, v);
+                w.WriteEndObject();
+            }
+            w.WriteEndObject();
 
             w.WriteStartObject("telemetry");
             w.WritePropertyName("driving");
