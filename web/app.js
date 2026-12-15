@@ -143,10 +143,9 @@ async function loadMap() {
     }
     setBannerMessage('Unpacking the map…');
     await new Promise((res) => setTimeout(res, 30));
-    const raw = await new Response(new Blob(chunks).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+    const m = await MapData.load(await new Blob(chunks).arrayBuffer());
     setBannerMessage('Building the road network…');
     await new Promise((res) => setTimeout(res, 30));
-    const m = MapData.parse(raw);
     const rt = new Router(m);
     rt.mode = routeMode;
     rt.setAvoid(avoidPoints);

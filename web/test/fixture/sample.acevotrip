@@ -1,0 +1,46 @@
+{
+  "format": "acevogps-trip",
+  "version": 1,
+  "note": "AC EVO GPS trip file. Positions are map coordinates of the free-roam map.",
+  "trips": [
+    {
+      "name": "Adenau → Nordschleife",
+      "mode": "SCENIC",
+      "start": {
+        "x": -2600,
+        "z": -100,
+        "name": "Adenau"
+      },
+      "stops": [
+        {
+          "x": 1000,
+          "z": 0,
+          "name": "Selected point"
+        },
+        {
+          "x": 2000,
+          "z": -800,
+          "name": "Nürburg"
+        }
+      ],
+      "dest": {
+        "x": 1900,
+        "z": -2960,
+        "name": "Nordschleife"
+      },
+      "lengthM": 6543
+    },
+    {
+      "name": "To Döttinger Höhe",
+      "mode": "FASTEST",
+      "start": null,
+      "stops": [],
+      "dest": {
+        "x": 3200,
+        "z": -300,
+        "name": "Döttinger Höhe"
+      },
+      "lengthM": 0
+    }
+  ]
+}

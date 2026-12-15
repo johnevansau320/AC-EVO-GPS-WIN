@@ -1,0 +1,785 @@
+{
+  "counts": {
+    "nodes": 17,
+    "edges": 18,
+    "towns": 3,
+    "addresses": 2,
+    "places": 5,
+    "raceways": 1,
+    "pois": 3,
+    "roadLabels": 4
+  },
+  "nordschleife": "Einfahrt Touristenfahrten Nordschleife",
+  "edges": [
+    {
+      "edge": 0,
+      "wayId": 70,
+      "from": 0,
+      "to": 1,
+      "flags": 1,
+      "grade": 0,
+      "speed": 50,
+      "name": null,
+      "ref": null,
+      "roadText": null,
+      "speedTagged": false,
+      "length": 600
+    },
+    {
+      "edge": 1,
+      "wayId": 71,
+      "from": 2,
+      "to": 1,
+      "flags": 5,
+      "grade": 2,
+      "speed": 100,
+      "name": "Nürburger Straße",
+      "ref": "B 258",
+      "roadText": "B 258",
+      "speedTagged": false,
+      "length": 3000
+    },
+    {
+      "edge": 2,
+      "wayId": 71,
+      "from": 1,
+      "to": 3,
+      "flags": 5,
+      "grade": 2,
+      "speed": 100,
+      "name": "Nürburger Straße",
+      "ref": "B 258",
+      "roadText": "B 258",
+      "speedTagged": false,
+      "length": 1000
+    },
+    {
+      "edge": 10,
+      "wayId": 84,
+      "from": 7,
+      "to": 3,
+      "flags": 3,
+      "grade": 1,
+      "speed": 80,
+      "name": null,
+      "ref": "L 92",
+      "roadText": "L 92",
+      "speedTagged": false,
+      "length": 1503.7
+    },
+    {
+      "edge": 11,
+      "wayId": 90,
+      "from": 3,
+      "to": 11,
+      "flags": 37,
+      "grade": 2,
+      "speed": 70,
+      "name": null,
+      "ref": "L 10",
+      "roadText": "L 10",
+      "speedTagged": true,
+      "length": 2000
+    },
+    {
+      "edge": 12,
+      "wayId": 91,
+      "from": 3,
+      "to": 11,
+      "flags": 1,
+      "grade": 0,
+      "speed": 50,
+      "name": "Talweg",
+      "ref": null,
+      "roadText": "Talweg",
+      "speedTagged": false,
+      "length": 2165.69
+    }
+  ],
+  "search": [
+    {
+      "query": "Hauptstraße 12, Adenau",
+      "hits": [
+        {
+          "kind": "street",
+          "title": "Hauptstraße",
+          "subtitle": "Street in Adenau",
+          "x": -3000,
+          "z": -150
+        }
+      ]
+    },
+    {
+      "query": "adenau hauptstrasse 12",
+      "hits": [
+        {
+          "kind": "street",
+          "title": "Hauptstraße",
+          "subtitle": "Street in Adenau",
+          "x": -3000,
+          "z": -150
+        }
+      ]
+    },
+    {
+      "query": "hauptstr 12 adenau",
+      "hits": [
+        {
+          "kind": "street",
+          "title": "Hauptstraße",
+          "subtitle": "Street in Adenau",
+          "x": -3000,
+          "z": -150
+        }
+      ]
+    },
+    {
+      "query": "Adenau, Hauptstr. 12",
+      "hits": [
+        {
+          "kind": "street",
+          "title": "Hauptstraße",
+          "subtitle": "Street in Adenau",
+          "x": -3000,
+          "z": -150
+        }
+      ]
+    },
+    {
+      "query": "hauptstrasse 12a",
+      "hits": [
+        {
+          "kind": "street",
+          "title": "Hauptstraße",
+          "subtitle": "Street in Adenau",
+          "x": -3000,
+          "z": -150
+        }
+      ]
+    },
+    {
+      "query": "53518 hauptstr 14",
+      "hits": []
+    },
+    {
+      "query": "hauptstrasse 99 adenau",
+      "hits": [
+        {
+          "kind": "street",
+          "title": "Hauptstraße",
+          "subtitle": "Street in Adenau",
+          "x": -3000,
+          "z": -150
+        }
+      ]
+    },
+    {
+      "query": "hauptstrasse",
+      "hits": [
+        {
+          "kind": "street",
+          "title": "Hauptstraße",
+          "subtitle": "Street in Adenau",
+          "x": -3000,
+          "z": -150
+        },
+        {
+          "kind": "address",
+          "title": "Hauptstraße 3",
+          "subtitle": "53518 Adenau",
+          "x": -2950,
+          "z": -250
+        },
+        {
+          "kind": "address",
+          "title": "Hauptstraße 5",
+          "subtitle": "53518 Adenau",
+          "x": -2950,
+          "z": -280
+        }
+      ]
+    },
+    {
+      "query": "nurburg",
+      "hits": [
+        {
+          "kind": "town",
+          "title": "Nürburg",
+          "subtitle": "Town",
+          "x": 2000,
+          "z": -800
+        },
+        {
+          "kind": "street",
+          "title": "Talweg",
+          "subtitle": "Street in Nürburg",
+          "x": 2000,
+          "z": 200
+        },
+        {
+          "kind": "street",
+          "title": "Nürburger Straße",
+          "subtitle": "Street in Nürburg",
+          "x": 500,
+          "z": 0
+        },
+        {
+          "kind": "nordschleife",
+          "title": "Nordschleife",
+          "subtitle": "Einfahrt Touristenfahrten Nordschleife",
+          "x": 1900,
+          "z": -2960
+        },
+        {
+          "kind": "street",
+          "title": "Nürburger Straße",
+          "subtitle": "Street in Adenau",
+          "x": -1500,
+          "z": 0
+        }
+      ]
+    },
+    {
+      "query": "Nürburger Str",
+      "hits": [
+        {
+          "kind": "street",
+          "title": "Nürburger Straße",
+          "subtitle": "Street in Adenau",
+          "x": -1500,
+          "z": 0
+        },
+        {
+          "kind": "street",
+          "title": "Nürburger Straße",
+          "subtitle": "Street in Nürburg",
+          "x": 500,
+          "z": 0
+        }
+      ]
+    },
+    {
+      "query": "Dottinger Hohe",
+      "hits": [
+        {
+          "kind": "town",
+          "title": "Döttinger Höhe",
+          "subtitle": "Town",
+          "x": 3200,
+          "z": -300
+        }
+      ]
+    },
+    {
+      "query": "doettinger",
+      "hits": [
+        {
+          "kind": "town",
+          "title": "Döttinger Höhe",
+          "subtitle": "Town",
+          "x": 3200,
+          "z": -300
+        }
+      ]
+    },
+    {
+      "query": "ring",
+      "hits": [
+        {
+          "kind": "nordschleife",
+          "title": "Nordschleife",
+          "subtitle": "Einfahrt Touristenfahrten Nordschleife",
+          "x": 1900,
+          "z": -2960
+        }
+      ]
+    },
+    {
+      "query": "Nürburgring",
+      "hits": [
+        {
+          "kind": "nordschleife",
+          "title": "Nordschleife",
+          "subtitle": "Einfahrt Touristenfahrten Nordschleife",
+          "x": 1900,
+          "z": -2960
+        }
+      ]
+    },
+    {
+      "query": "touristenfahrten",
+      "hits": [
+        {
+          "kind": "nordschleife",
+          "title": "Nordschleife",
+          "subtitle": "Einfahrt Touristenfahrten Nordschleife",
+          "x": 1900,
+          "z": -2960
+        }
+      ]
+    },
+    {
+      "query": "aral",
+      "hits": [
+        {
+          "kind": "place",
+          "title": "Aral",
+          "subtitle": "Fuel near Adenau",
+          "x": -2500,
+          "z": -50
+        },
+        {
+          "kind": "place",
+          "title": "Aral",
+          "subtitle": "Fuel near Döttinger Höhe",
+          "x": 2900,
+          "z": -100
+        }
+      ]
+    },
+    {
+      "query": "b 258",
+      "hits": [
+        {
+          "kind": "place",
+          "title": "Parkplatz Brünnchen",
+          "subtitle": "Parking near Nürburg",
+          "x": 1500,
+          "z": -2950
+        }
+      ]
+    },
+    {
+      "query": "<b>",
+      "hits": [
+        {
+          "kind": "place",
+          "title": "Café <b>&\"Ring\"",
+          "subtitle": "Place near Nürburg",
+          "x": 2500,
+          "z": -2900
+        }
+      ]
+    },
+    {
+      "query": "hauptstrasse 5",
+      "hits": [
+        {
+          "kind": "address",
+          "title": "Hauptstraße 5",
+          "subtitle": "53518 Adenau",
+          "x": -2950,
+          "z": -280
+        },
+        {
+          "kind": "street",
+          "title": "Hauptstraße",
+          "subtitle": "Street in Adenau",
+          "x": -3000,
+          "z": -150
+        }
+      ]
+    },
+    {
+      "query": "53518",
+      "hits": [
+        {
+          "kind": "address",
+          "title": "Hauptstraße 3",
+          "subtitle": "53518 Adenau",
+          "x": -2950,
+          "z": -250
+        },
+        {
+          "kind": "address",
+          "title": "Hauptstraße 5",
+          "subtitle": "53518 Adenau",
+          "x": -2950,
+          "z": -280
+        }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "name": "tjunction",
+      "mode": "FASTEST",
+      "start": {
+        "x": 0,
+        "z": 500,
+        "heading": 0
+      },
+      "probe": {
+        "x": 0,
+        "z": 400,
+        "speedMps": 20
+      },
+      "dest": {
+        "x": -3000,
+        "z": 0,
+        "node": 2
+      },
+      "startDe": 0,
+      "remaining": 500,
+      "edges": [
+        0,
+        3
+      ],
+      "lengthM": 3500,
+      "timeS": 144,
+      "maneuvers": [
+        {
+          "turn": "TurnLeft",
+          "exitNo": 0,
+          "onto": "B 258",
+          "towards": "Adenau",
+          "atM": 600
+        },
+        {
+          "turn": "Arrive",
+          "exitNo": 0,
+          "onto": null,
+          "towards": null,
+          "atM": 3600
+        }
+      ],
+      "speech": "In 400 meters, turn left onto B 258 towards Adenau"
+    },
+    {
+      "name": "roundabout",
+      "mode": "FASTEST",
+      "start": {
+        "x": 0,
+        "z": -700,
+        "heading": 0
+      },
+      "probe": {
+        "x": 0,
+        "z": -720,
+        "speedMps": 20
+      },
+      "dest": {
+        "x": -330,
+        "z": -1000,
+        "node": 9
+      },
+      "startDe": 19,
+      "remaining": 270,
+      "edges": [
+        19,
+        10,
+        12,
+        6,
+        16
+      ],
+      "lengthM": 697.28,
+      "timeS": 39.23,
+      "maneuvers": [
+        {
+          "turn": "Roundabout",
+          "exitNo": 3,
+          "onto": null,
+          "towards": null,
+          "atM": 300
+        },
+        {
+          "turn": "Arrive",
+          "exitNo": 0,
+          "onto": null,
+          "towards": null,
+          "atM": 727.28
+        }
+      ],
+      "speech": "In 250 meters, at the roundabout, take the third exit"
+    },
+    {
+      "name": "parallel-fastest",
+      "mode": "FASTEST",
+      "start": {
+        "x": 500,
+        "z": 0,
+        "heading": 1.5707964
+      },
+      "probe": {
+        "x": 600,
+        "z": 0,
+        "speedMps": 20
+      },
+      "dest": {
+        "x": 3000,
+        "z": 0,
+        "node": 11
+      },
+      "startDe": 4,
+      "remaining": 500,
+      "edges": [
+        4,
+        22
+      ],
+      "lengthM": 2500,
+      "timeS": 120.86,
+      "maneuvers": [
+        {
+          "turn": "Arrive",
+          "exitNo": 0,
+          "onto": null,
+          "towards": null,
+          "atM": 3000
+        }
+      ],
+      "speech": null
+    },
+    {
+      "name": "parallel-scenic",
+      "mode": "SCENIC",
+      "start": {
+        "x": 500,
+        "z": 0,
+        "heading": 1.5707964
+      },
+      "probe": {
+        "x": 600,
+        "z": 0,
+        "speedMps": 20
+      },
+      "dest": {
+        "x": 3000,
+        "z": 0,
+        "node": 11
+      },
+      "startDe": 4,
+      "remaining": 500,
+      "edges": [
+        4,
+        24
+      ],
+      "lengthM": 2665.69,
+      "timeS": 153.54,
+      "maneuvers": [
+        {
+          "turn": "BearRight",
+          "exitNo": 0,
+          "onto": "Talweg",
+          "towards": "Nürburg",
+          "atM": 1000
+        },
+        {
+          "turn": "Arrive",
+          "exitNo": 0,
+          "onto": null,
+          "towards": null,
+          "atM": 3165.69
+        }
+      ],
+      "speech": "In 400 meters, bear right onto Talweg towards Nürburg"
+    }
+  ],
+  "raceway": [
+    {
+      "x": -140,
+      "z": -3000,
+      "onRaceway": true
+    },
+    {
+      "x": -80,
+      "z": -3000,
+      "onRaceway": true
+    },
+    {
+      "x": -20,
+      "z": -3000,
+      "onRaceway": true
+    },
+    {
+      "x": 40,
+      "z": -3000,
+      "onRaceway": true
+    },
+    {
+      "x": 100,
+      "z": -3000,
+      "onRaceway": true
+    },
+    {
+      "x": 140,
+      "z": -3000,
+      "onRaceway": true
+    },
+    {
+      "x": -140,
+      "z": -3008,
+      "onRaceway": false
+    },
+    {
+      "x": -80,
+      "z": -3008,
+      "onRaceway": false
+    },
+    {
+      "x": -20,
+      "z": -3008,
+      "onRaceway": false
+    },
+    {
+      "x": 40,
+      "z": -3008,
+      "onRaceway": false
+    },
+    {
+      "x": 100,
+      "z": -3008,
+      "onRaceway": false
+    },
+    {
+      "x": 140,
+      "z": -3008,
+      "onRaceway": false
+    },
+    {
+      "x": 500,
+      "z": -3000,
+      "onRaceway": false
+    },
+    {
+      "x": 1500,
+      "z": -3006,
+      "onRaceway": true
+    },
+    {
+      "x": 1500,
+      "z": -2994,
+      "onRaceway": true
+    },
+    {
+      "x": 1500,
+      "z": -3030,
+      "onRaceway": false
+    },
+    {
+      "x": -500,
+      "z": -2970,
+      "onRaceway": false
+    },
+    {
+      "x": -900,
+      "z": -3000,
+      "onRaceway": true
+    },
+    {
+      "x": 2100,
+      "z": -3000,
+      "onRaceway": false
+    },
+    {
+      "x": 500,
+      "z": -2990,
+      "onRaceway": false
+    }
+  ],
+  "speedLimits": [
+    {
+      "x": 1500,
+      "z": 0,
+      "heading": 1.5707964,
+      "kmh": 70
+    },
+    {
+      "x": 2500,
+      "z": 0,
+      "heading": -1.5707964,
+      "kmh": 70
+    },
+    {
+      "x": -1000,
+      "z": 0,
+      "heading": 1.5707964,
+      "kmh": 0
+    },
+    {
+      "x": 2000,
+      "z": 200,
+      "heading": 1.5707964,
+      "kmh": 0
+    },
+    {
+      "x": 5000,
+      "z": 5000,
+      "heading": 0,
+      "kmh": 0
+    }
+  ],
+  "latLon": [
+    {
+      "x": 0,
+      "z": 0,
+      "lat": 50.3629415,
+      "lon": 6.9472264
+    },
+    {
+      "x": 1000,
+      "z": -1000,
+      "lat": 50.3721766,
+      "lon": 6.9608917
+    },
+    {
+      "x": -3000,
+      "z": 500,
+      "lat": 50.3576959,
+      "lon": 6.9052736
+    },
+    {
+      "x": 5000,
+      "z": 5000,
+      "lat": 50.3192201,
+      "lon": 7.0193519
+    },
+    {
+      "x": -10000,
+      "z": 10000,
+      "lat": 50.2705061,
+      "lon": 6.8108642
+    }
+  ],
+  "telemetry": {
+    "driving": {
+      "game": {
+        "connected": true,
+        "paused": false,
+        "gameName": "ACEVO",
+        "status": "driving"
+      },
+      "truck": {
+        "placement": {
+          "x": 120.5,
+          "y": 0,
+          "z": -340.25,
+          "heading": 0.75
+        },
+        "speed": 87.5
+      },
+      "navigation": {
+        "speedLimit": 70
+      }
+    },
+    "noCalibration": {
+      "game": {
+        "connected": false,
+        "paused": false,
+        "gameName": "ACEVO",
+        "status": "noCalibration"
+      },
+      "truck": {
+        "placement": {
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "heading": 0
+        },
+        "speed": 0
+      },
+      "navigation": {
+        "speedLimit": 0
+      }
+    }
+  }
+}

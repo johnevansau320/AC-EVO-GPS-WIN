@@ -52,6 +52,9 @@ export function stubDocument(ids = htmlIds()) {
   return doc;
 }
 
+/** Turns values made inside the context (its own Array and Object) into plain ones, for deepEqual. */
+export const plain = (v) => JSON.parse(JSON.stringify(v));
+
 /**
  * Runs `files` (names in web/) in order in one context and returns the globals named in `names`.
  * `globals` overrides or adds globals (fetch, localStorage, document, DecompressionStream, ...).
@@ -59,8 +62,7 @@ export function stubDocument(ids = htmlIds()) {
 export function load(files, names = [], globals = {}) {
   const ctx = {
     console, TextDecoder, TextEncoder, DecompressionStream, Response, Blob, URL, AbortController, performance, structuredClone,
-    Math, JSON, Promise, Map, Set, Symbol, Array, Object, Number, String, Error, RegExp, Date,
-    Float32Array, Float64Array, Int32Array, Uint32Array, Uint16Array, Uint8Array, Int16Array, ArrayBuffer, DataView,
+    // the context has its own Math, Array, DataView, errors ...: only host objects come from outside
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
     requestAnimationFrame: () => 0, cancelAnimationFrame: () => {},
     fetch: () => new Promise(() => {}),

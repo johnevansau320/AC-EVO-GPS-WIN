@@ -127,14 +127,13 @@ class Navigator {
   }
 
   // Does traffic go round this roundabout prefab clockwise? The paths through it get longer exit by exit, so when their lengths line up with
-  // the exits taken in one direction, that is the answer; otherwise it goes by the side of the road the country drives on (left: clockwise).
+  // the exits taken in one direction, that is the answer; otherwise counter-clockwise (the Nürburgring area drives on the right).
   clockwise(entry, alts) {
     const m = this.map, ids = (l) => l.map((a) => a[0]).join(',');
     const byLen = ids(alts.slice().sort((a, b) => m.eLen[a[0] >> 1] - m.eLen[b[0] >> 1]));
     if (byLen === ids(alts.slice().sort((a, b) => a[1] - b[1]))) return true;
     if (byLen === ids(alts.slice().sort((a, b) => b[1] - a[1]))) return false;
-    const cc = (m.countryAt(m.nodeX[entry], m.nodeZ[entry]) || '').toLowerCase();
-    return ['gb', 'uk', 'ie', 'mt', 'cy', 'im', 'gg', 'je'].includes(cc);
+    return false; // Germany drives on the right: counter-clockwise
   }
 
   // ------------------------------------------------------- roundabouts made of ordinary roads --
