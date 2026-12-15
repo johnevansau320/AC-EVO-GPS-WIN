@@ -1,49 +1,66 @@
 # AC EVO GPS for Windows
 
-Turn-by-turn satnav for the free-roam map of **Assetto Corsa EVO** (the Eifel region around the Nürburgring), built the same way as
-[ETS2-ATS GPS](https://github.com/johnevansau320/ETS2-ATS-GPS-Win): a Windows app on the gaming PC that reads the car's live position,
-with an Android app and a web app on the same network. Licensed under GPL-3.0 (see LICENSE).
+Turn-by-turn satnav for the free-roam map of **Assetto Corsa EVO**, the Eifel around the Nürburgring. The Windows app runs on the
+gaming PC, reads where your car is from the game and guides you with a map and voice. A phone, tablet or browser on the same
+network can show the same satnav.
 
-Work in progress. So far: the telemetry library (`src/AcEvoGps.Telemetry`) that reads AC EVO's shared memory read-only, the map
-library and map tool (`src/AcEvoGps.Map`, `tools/AcEvoMapTool`), and the Windows app (`src/AcEvoGps.App`). Design and plans are in
-`docs/superpowers/`.
+> Unofficial fan project. It is not made, endorsed or supported by Kunos Simulazioni, 505 Games or the Nürburgring. It only reads
+> the game's shared memory (read-only) and changes nothing in the game.
 
-Build and test (needs the .NET 8 SDK):
+## Download and install
+
+1. Download `AcEvoGpsSetup-1.0.0.exe` from [Releases](https://github.com/johnevansau320/ACEVO-GPS-Win/releases).
+2. Run it. Windows SmartScreen may warn about an unknown publisher (the installer is not code-signed): click **More info**, then
+   **Run anyway**. It installs for your Windows user only, without administrator rights, under
+   `%LOCALAPPDATA%\Programs\AC EVO GPS`, with the map included.
+3. On the first start Windows Firewall asks whether AC EVO GPS may use the network. Allow **private networks**: the app serves the
+   phone, tablet and browser apps on port 31388. Without it only the PC itself can see the satnav.
+
+Start AC EVO GPS, then start AC EVO and drive in free roam. The map follows your car; search for a place and drive.
+
+## What it does
+
+- **Search** for an address, street, town or place in the free-roam area, or tap **Nordschleife** for the Touristenfahrten entry.
+  The Nordschleife is a destination only: routes never run along the circuit.
+- **Routes** Fastest or Scenic, with turn-by-turn guidance, voice, road names, junction and roundabout instructions and speed
+  limits. Guidance pauses while you are on the circuit and while the game is paused.
+- **Trips**: waypoints, saved trips, and a planner that works without the game. Trip files (`*.acevotrip`) move freely between the
+  Windows app, the Android app and the web app.
+- **Phone, tablet and browser**: the [Android app](https://github.com/johnevansau320/ACEVO-GPS) and the web app connect to this
+  app over your network. For the web app open `http://<PC address>:31388/` (the Windows app shows the address) on an iPad or any
+  device; on iPad use Share > Add to Home Screen for a full-screen app (Safari / iPadOS 16.4 or later, or a current Chrome, Edge or
+  Firefox).
+
+## Map updates
+
+The map comes from OpenStreetMap. Settings > Map data > **Check now** looks for newer map data on this project's releases;
+**Download and install** installs it, and the phone, tablet and browser apps load it within a minute (an active route carries on
+to the same place). **Install from file…** installs a downloaded `acevo-mapdata-<version>.zip`.
+
+## Roads the game does not have
+
+The game's Eifel is not the real one: some roads in OpenStreetMap are missing or closed in the game. Right-click (or long-press in
+the phone and browser apps) such a road on the map and choose **Not drivable in the game**; routes never use it again. To get it
+fixed for everyone, export the list (Settings > Export, which saves `not-drivable.json`) and attach the file to a new
+[issue](https://github.com/johnevansau320/ACEVO-GPS-Win/issues) with a few words about where it is.
+
+## Building from source
+
+Needs the .NET 8 SDK (and Node 22 or newer for the web tests).
 
 ```
 dotnet build
 dotnet test
-```
-
-## Windows app
-
-The app (`src/AcEvoGps.App`, a WPF app for Windows 10 1809 or newer) is a port of the ETS2-ATS GPS Windows app, cut down to what free
-roam needs: search, routing, voice guidance, waypoints, saved and planned trips, and a built-in server for the phone and web apps
-(port 31388). Run it with:
-
-```
+node --test "web/test/*.test.mjs"
 dotnet run --project src/AcEvoGps.App
 ```
 
-Settings live in `%APPDATA%\ACEVO-GPS`.
+`build.ps1` makes one self-contained `publish\AcEvoGps.exe`; `build-installer.ps1` (needs Inno Setup 6) makes
+`installer\Output\AcEvoGpsSetup-<version>.exe` with the newest `out\acevo-mapdata-*.zip` bundled. `tools\make-icon.ps1` remakes the
+icons (`-Source <picture>` to use your own artwork). Settings live in `%APPDATA%\ACEVO-GPS`. Design and plans are in
+`docs/superpowers/`; the release steps are in `docs/release-checklist.md`.
 
-## Web app
-
-The Windows app serves the web version (`web/`, plain browser scripts, no build step) on the same port. On an iPad or any other
-device on the same network, open `http://<PC address>:31388/` (the Windows app shows the address), then use Share > Add to Home
-Screen for a full-screen app. It needs Safari / iPadOS 16.4 or later, or a current Chrome, Edge or Firefox.
-
-It works like the Windows app: search for an address, street, town or place, tap Nordschleife to drive to the Touristenfahrten
-entry, plan trips without the game, and mark roads the game lacks as "not drivable" (long-press the map; Settings exports the
-list). Settings and trips stay in the browser. When the Windows app installs a newer map, the page loads it within a minute and
-takes an active route on to the same place. Trip files (`*.acevotrip`) move freely between the Windows app, the web app and the
-Android app. Its tests run with Node 22 or newer:
-
-```
-node --test "web/test/*.test.mjs"
-```
-
-## Map data
+## Map data (maintainer)
 
 The map is built from OpenStreetMap by `tools/AcEvoMapTool` (maintainer only; the apps download the finished package):
 
@@ -58,7 +75,9 @@ dotnet run --project tools/AcEvoMapTool -- package --map out/acevomap.bin --osm 
 a manifest, the playable area, the not-drivable list, `calibration.json` when given with `--calibration`, and the attribution.
 See `data/README.md` for the data files.
 
+## Attribution and licence
+
 Map data © OpenStreetMap contributors, available under the Open Database License (ODbL): https://www.openstreetmap.org/copyright
 
-Not in the map yet (later plans): lane arrows from `turn:lanes`, bridge heights, landuse areas. The playable area is still a
-provisional rectangle.
+AC EVO GPS is licensed under the GNU General Public License v3.0 (see LICENSE). Assetto Corsa EVO is a trademark of its owners; it
+is named here only to say which game this works with.

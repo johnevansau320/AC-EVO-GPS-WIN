@@ -49,4 +49,14 @@ public class ReleaseFilesTests
         var versions = iss.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("AppVersion=", StringComparison.OrdinalIgnoreCase)).ToList();
         Assert.Equal(new[] { "AppVersion={#AppVer}" }, versions);
     }
+
+    [Fact]
+    public void Version_is_one_everywhere()
+    {
+        string root = Root();
+        var csproj = System.Xml.Linq.XDocument.Load(Path.Combine(root, "src", "AcEvoGps.App", "AcEvoGps.App.csproj"));
+        Assert.Equal("1.0.0", csproj.Descendants("Version").Single().Value);
+        string gradle = Path.Combine(root, "..", "ACEVO-GPS", "android", "app", "build.gradle.kts");
+        if (File.Exists(gradle)) Assert.Contains("versionName = \"1.0.0\"", File.ReadAllText(gradle));
+    }
 }
