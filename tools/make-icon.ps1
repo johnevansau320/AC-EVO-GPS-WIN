@@ -5,7 +5,8 @@
 .DESCRIPTION
   Without -Source it draws the icon: a dark rounded square, a red-and-white kerb ring as a stylised circuit and a white map pin
   in the middle. No text, no logos. With -Source it uses that picture instead (the middle square of it), so the owner can swap
-  in their own artwork.
+  in their own artwork. -Crop trims that many source pixels from each edge (a margin around the artwork's own frame) and
+  -Round, a fraction of the side, rounds the corners off to transparent.
 
   Writes:
     src\AcEvoGps.App\Assets\app.ico (16, 24, 32, 48, 64, 128, 256) and icon-512.png
@@ -14,10 +15,14 @@
 
 .EXAMPLE
   powershell -File tools\make-icon.ps1 -AndroidRepo ..\ACEVO-GPS
+.EXAMPLE
+  powershell -File tools\make-icon.ps1 -Source "D:\claude\AC EVO GPS Navigator.png" -Crop 24 -Round 0.24 -AndroidRepo ..\ACEVO-GPS
 #>
 param(
     [string]$AndroidRepo = "",
-    [string]$Source = ""
+    [string]$Source = "",
+    [int]$Crop = 0,
+    [double]$Round = 0
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -91,9 +96,18 @@ function Make-Icon([int]$n) {
     $bmp, $g = New-Canvas $n
     if ($Source) {
         $src = [System.Drawing.Image]::FromFile((Resolve-Path $Source))
-        $s = [Math]::Min($src.Width, $src.Height)
+        $s = [Math]::Min($src.Width, $src.Height) - 2 * $Crop
         $rect = New-Object System.Drawing.Rectangle ([int](($src.Width - $s) / 2)), ([int](($src.Height - $s) / 2)), $s, $s
-        $g.DrawImage($src, (New-Object System.Drawing.Rectangle 0, 0, $n, $n), $rect, 'Pixel')
+        if ($Round -gt 0) {
+            # scale first, then fill a rounded square with it: a fill is anti-aliased where a clip is not
+            $full, $fg = New-Canvas $n
+            $fg.DrawImage($src, (New-Object System.Drawing.Rectangle 0, 0, $n, $n), $rect, 'Pixel'); $fg.Dispose()
+            $tb = New-Object System.Drawing.TextureBrush $full
+            $p = RoundedRect 0 0 $n $n ([float]($n * $Round))
+            $g.FillPath($tb, $p); $p.Dispose(); $tb.Dispose(); $full.Dispose()
+        } else {
+            $g.DrawImage($src, (New-Object System.Drawing.Rectangle 0, 0, $n, $n), $rect, 'Pixel')
+        }
         $src.Dispose()
     } else {
         $p = RoundedRect 0 0 $n $n ([float]($n * 0.22))

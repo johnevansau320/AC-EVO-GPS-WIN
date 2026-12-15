@@ -58,7 +58,7 @@ dotnet run --project src/AcEvoGps.App
 
 `build.ps1` makes one self-contained `publish\AcEvoGps.exe`; `build-installer.ps1` (needs Inno Setup 6) makes
 `installer\Output\AcEvoGpsSetup-<version>.exe` with the newest `out\acevo-mapdata-*.zip` bundled. `tools\make-icon.ps1` remakes the
-icons (`-Source <picture>` to use your own artwork). Settings live in `%APPDATA%\ACEVO-GPS`. Design and plans are in
+icons (`-Source <picture>` to use your own artwork; `-Crop <px>` trims a margin around it and `-Round <fraction>` makes the corners transparent). Settings live in `%APPDATA%\ACEVO-GPS`. Design and plans are in
 `docs/superpowers/`; the release steps are in `docs/release-checklist.md`.
 
 ## Map data (maintainer)
