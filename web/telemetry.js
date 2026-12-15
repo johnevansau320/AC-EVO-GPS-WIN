@@ -1,18 +1,43 @@
 'use strict';
 /* Telemetry from the Windows app's /api/telemetry (the AC EVO car), and the motion filter. */
 
-/** The car state from the telemetry JSON (src/AcEvoGps.App/TelemetryJson.cs). */
+const CAR_STATUSES = ['driving', 'notRunning', 'inMenus', 'notFreeRoam', 'paused', 'noCalibration'];
+
+/** The car state from the telemetry JSON (src/AcEvoGps.App/TelemetryJson.cs). Anything missing reads as "not running", never NaN. */
 function parseCarState(j) {
-  const num = (o, k) => (o && typeof o[k] === 'number' ? o[k] : 0);
+  const num = (o, k) => (o && typeof o[k] === 'number' && Number.isFinite(o[k]) ? o[k] : 0);
+  j = j && typeof j === 'object' ? j : {};
   const game = j.game || {}, car = j.truck || {}, pl = car.placement || {}, nav = j.navigation || {};
+  const connected = game.connected === true;
   return {
-    connected: game.connected === true, paused: game.paused === true, gameName: typeof game.gameName === 'string' ? game.gameName : '',
-    status: typeof game.status === 'string' ? game.status : '',
+    connected, paused: game.paused === true,
+    status: CAR_STATUSES.includes(game.status) ? game.status : 'notRunning',
+    hasPosition: connected,
     x: num(pl, 'x'), y: num(pl, 'y'), z: num(pl, 'z'), reportedHeadingDeg: num(pl, 'heading'),
     speedKmh: num(car, 'speed'), speedLimitKmh: Math.round(num(nav, 'speedLimit')),
   };
 }
 
+/** The status line (MainWindow.StatusText): what the game is doing, or the place while driving. */
+function statusText(status, place) {
+  switch (status) {
+    case 'notRunning': return 'AC EVO not running';
+    case 'inMenus': return 'In the menus';
+    case 'notFreeRoam': return 'Not in free roam';
+    case 'paused': return 'Paused';
+    case 'noCalibration': return 'No calibration — position unknown';
+    default: return place;
+  }
+}
+
+/** Why there is no car position, for the toasts of actions that need one (MainWindow.NoPositionText). */
+function noPositionText(status) {
+  if (status === 'noCalibration') return "No calibration for the game yet, so the car's position is unknown (Trips > Plan a trip works without it)";
+  if (!status || status === 'notRunning') return 'AC EVO not running - start free roam (Trips > Plan a trip works without the game)';
+  return 'No car position yet - drive in free roam (Trips > Plan a trip works without the game)';
+}
+
+/** Polls the Windows app's /api/telemetry. A 503 is the app saying AC EVO is not running; no answer at all is reported as text. */
 class TelemetryClient {
   constructor(onState, onStatus) {
     this.onState = onState; this.onStatus = onStatus;
@@ -28,8 +53,9 @@ class TelemetryClient {
         const to = setTimeout(() => ctl.abort(), 2500);
         const r = await fetch('/api/telemetry', { cache: 'no-store', signal: ctl.signal });
         clearTimeout(to);
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        this.onState(parseCarState(await r.json()));
+        if (r.status === 503) this.onState(parseCarState({}));
+        else if (!r.ok) throw new Error('HTTP ' + r.status);
+        else this.onState(parseCarState(await r.json()));
         this.failures = 0;
       } catch (e) {
         this.failures++;

@@ -6,7 +6,7 @@
 const newPlan = () => ({ start: null, stops: [], dest: null, editName: null, len: -1, time: 0 });
 let plan = newPlan();
 const copyPt = (p) => ({ x: p.x, z: p.z, name: p.name });
-const haveCarFix = () => !!(car && car.connected && (motion.x !== 0 || motion.z !== 0));
+const haveCarFix = () => !!(car && car.hasPosition && motion.haveFix);
 const myPosition = () => ({ x: motion.x, z: motion.z, name: (place || '').replace(/^Near /, '') || 'My position' });
 
 // ------------------------------------------------------------------------------ planner dialog --

@@ -193,21 +193,27 @@ function setLanes(lanes, caption) {
 }
 
 // --------------------------------------------------------------------------- telemetry --
+// as the Windows app's OnCar: the motion filter follows the car only while driving; without a position there is no car marker
 function onCar(s) {
   car = s;
   const now = performance.now();
-  motion.update(s, now);
-  mapView.hasFix = s.connected && (s.x !== 0 || s.z !== 0);
+  const driving = s.status === 'driving' && s.hasPosition;
+  if (driving) motion.update(s, now);
+  const hadFix = mapView.hasFix;
+  mapView.hasFix = s.hasPosition;
+  if (hadFix && !s.hasPosition && map && mapView.showOverview) mapView.showOverview(motion.x, motion.z);   // the game stopped: keep showing the map there
   mapView.speedKmh = s.speedKmh;
-  statusMsg = !s.connected ? 'Waiting for AC EVO' : s.paused ? 'Paused' : place;
+  statusMsg = statusText(s.status, place);
   $('status').textContent = statusMsg;
   $('speed').textContent = Math.round(Math.max(0, Units.speed(s.speedKmh)));
+  if (driving && router && router.speedLimitAt) s.speedLimitKmh = router.speedLimitAt(motion.x, motion.z, motion.bearing);
   const lim = $('limit');
   if (s.speedLimitKmh > 0) { lim.textContent = Math.round(Units.speed(s.speedLimitKmh)); lim.style.visibility = 'visible'; } else lim.style.visibility = 'hidden';
   trackDrive(s, now);
   if (tripOpen) updateTrip();
-  if (s.connected) { updatePlace(now); navTick(); }
+  if (driving) { updatePlace(now); navTick(); }
 }
+const hasCarPosition = () => !!(car && car.hasPosition);
 
 // ------------------------------------------------------------------------- navigation --
 function navTick() {
@@ -287,13 +293,11 @@ function cancelRoute() {
   $('info').textContent = 'No route';
 }
 
-const NO_POSITION = 'No car position yet - drive in free roam (Trips > Plan a trip works without the game)';
-
 /** opts: announce, isPoi, reroute, keepStops */
 function computeRoute(x, z, name, opts = {}) {
   const r = router, n = nav, m = map;
   if (!r || !n || !m) { toast('Map not loaded yet'); return; }
-  if (!car || !car.connected) { toast(NO_POSITION); return; }
+  if (!hasCarPosition()) { toast(noPositionText(car && car.status)); return; }
   if (routing) return;
   routing = true;
   if (!opts.reroute) {
@@ -439,7 +443,7 @@ function tripOptions(i) {
 }
 function startSavedTrip(t, viaStart = false) {
   if (!map) { toast('Map not loaded yet'); return; }
-  if (!car || !car.connected) { toast(NO_POSITION); return; }
+  if (!hasCarPosition()) { toast(noPositionText(car && car.status)); return; }
   if (routing) { toast('Still planning - try again in a moment'); return; }
   const md = ROUTE_MODES.find((m) => m.key === t.mode); if (md) setRouteMode(md, false);
   waypoints = t.stops.map((w) => ({ ...w })); resume = null;
@@ -520,7 +524,7 @@ function showPoiPicker() {
   modal({ title: 'Find nearby', items: types.map((t) => POI_LABEL[t]), onItem: (i) => showPoiList(types[i]), buttons: [{ label: 'Cancel' }] });
 }
 function showPoiList(type) {
-  if (!car || !car.connected) { toast(NO_POSITION); return; }
+  if (!hasCarPosition()) { toast(noPositionText(car && car.status)); return; }
   const hits = nearestPois(type, 15);
   if (!hits.length) { toast('No ' + POI_LABEL[type].toLowerCase() + ' within range'); return; }
   modal({
@@ -545,7 +549,7 @@ function updatePlace(now) {
 function resetDrive() { driveBase = motion.travelled; driveMs = 0; driveMaxKmh = 0; }
 function trackDrive(s, now) {
   const dt = Math.min(2000, Math.max(0, now - lastDriveMs)); lastDriveMs = now;
-  if (!s.connected) return;
+  if (s.status !== 'driving') return;
   if (s.speedKmh > 3) driveMs += dt;
   driveMaxKmh = Math.max(driveMaxKmh, s.speedKmh);
 }

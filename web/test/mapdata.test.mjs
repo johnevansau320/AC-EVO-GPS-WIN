@@ -1,21 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { inflateSync, deflateSync } from 'node:zlib';
-import path from 'node:path';
-import { WEB, load, plain } from './load.mjs';
+import { load, plain } from './load.mjs';
+import { expect, bin, buf, fixtureMap } from './fixture.mjs';
 
-const FIX = path.join(WEB, 'test', 'fixture');
-export const expect = JSON.parse(readFileSync(path.join(FIX, 'expect.json'), 'utf8'));
-const bin = readFileSync(path.join(FIX, 'sample.acevomap.bin'));
-const buf = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
-
-/** The fixture map read by mapdata.js (and the scripts it needs). */
-export async function fixtureMap(extra = [], names = []) {
-  const g = load(['units.js', 'mapdata.js', ...extra], ['MapData', ...names]);
-  g.map = await g.MapData.load(buf(bin));
-  return g;
-}
 
 test('Reads_the_fixture_like_the_csharp_reader', async () => {
   const { map: m } = await fixtureMap();
