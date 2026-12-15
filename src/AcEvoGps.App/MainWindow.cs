@@ -462,6 +462,7 @@ public sealed partial class MainWindow : Window
             var (x, z) = motion.Predicted(now);
             mapView.TruckX = x; mapView.TruckZ = z; mapView.Bearing = motion.Bearing;
         }
+        mapView.BottomInset = bottomBar.IsVisible ? bottomBar.ActualHeight : 0;   // keeps the map attribution above the bottom bar
         if (!tripOpen) { mapView.InvalidateVisual(); compass.HeadingRad = mapView.ViewBearing; compass.Valid = mapView.HasFix; compass.InvalidateVisual(); }
     }
 
@@ -545,7 +546,7 @@ public sealed partial class MainWindow : Window
 
     void ClearManeuver()
     {
-        bDist.Text = ""; bDist.Visibility = Visibility.Collapsed; bWhat.Text = "No route - click Search or Nordschleife, or right-click the map";
+        bDist.Text = ""; bDist.Visibility = Visibility.Collapsed; bWhat.Text = "No route - click Search or Nordschleife";
         bGlyph.Turn = null; bGlyph.InvalidateVisual(); bThenBox.Visibility = Visibility.Collapsed;
     }
 

@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         notDrivable = new UserNotDrivable(Path.Combine(AppSettings.DataDir, "not-drivable.user.json"));
         rt.SetBlockedWays(notDrivable.WayIds);
         CancelRoute();
-        map = m; router = rt; nav = new Navigator(m, rt); search = new PlaceSearch(m);
+        map = m; router = rt; nav = new Navigator(m, rt); search = new PlaceSearch(m); raceway = new RacewayDetector(m, rt);
         activeCal = mapStore.ActiveCalibration();
         mapView.Map = m;
         var centre = m.Nordschleife?.Pos;   // until the car has a position, show the map around the Nürburgring
@@ -80,14 +80,19 @@ public sealed partial class MainWindow
         mapView.HasFix = s.HasPosition;
         if (hadFix && !s.HasPosition && map != null) mapView.ShowOverview(motion.X, motion.Z);   // the game stopped: keep showing the map there
         mapView.SpeedKmh = s.SpeedKmh;
-        statusText.Text = StatusText(s.Status, place);
+        var gs = gate.Update(s.Status, s.Status == CarStatus.Driving && raceway != null && raceway.OnRaceway(motion.X, motion.Z), now);
+        statusText.Text = gs == GateState.OnRaceway ? "On the Nordschleife" : StatusText(s.Status, place);
         speedText.Text = Math.Round(Math.Max(0, Units.Speed(s.SpeedKmh))).ToString(CultureInfo.InvariantCulture);
         speedUnit.Text = Units.SpeedUnit;
         if (s.Status == CarStatus.Driving && router != null) s.SpeedLimitKmh = router.SpeedLimitAt(motion.X, motion.Z, motion.Bearing);
         if (s.SpeedLimitKmh > 0) { limitText.Text = Math.Round(Units.Speed(s.SpeedLimitKmh)).ToString(CultureInfo.InvariantCulture); limitBox.Visibility = Visibility.Visible; } else limitBox.Visibility = Visibility.Hidden;
         TrackTrip(s, now);
-        if (s.Status == CarStatus.Driving) { UpdatePlace(now); NavTick(); }
+        if (s.Status == CarStatus.Driving) UpdatePlace(now);
+        if (gs == GateState.Guide) NavTick();   // held: the route stays as it is, nothing is said and nothing counts as off route
     }
+
+    readonly GuidanceGate gate = new();
+    RacewayDetector? raceway;
 
     internal static string StatusText(CarStatus st, string place) => st switch
     {

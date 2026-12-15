@@ -62,6 +62,13 @@ public sealed class MapControl : FrameworkElement
     static readonly Pen FerryPen = MakeFerryPen();
     static Pen MakeFerryPen() { var p = new Pen(new SolidColorBrush(Color.FromArgb(170, 90, 160, 255)), 2) { DashStyle = new DashStyle(new double[] { 4, 3 }, 0) }; p.Freeze(); return p; }
     readonly List<int> ferryEdges = new();
+    // the Nordschleife and its pit lanes: red and white kerb stripes, under the roads (never part of a route)
+    static readonly Pen RacewayBase = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(200, 30, 36)), 5) { LineJoin = PenLineJoin.Round });
+    static readonly Pen RacewayDash = Frozen(new Pen(Brushes.White, 5) { DashStyle = new DashStyle(new double[] { 1.2, 1.2 }, 0), DashCap = PenLineCap.Flat });
+    static Pen Frozen(Pen p) { p.Freeze(); return p; }
+    public const string Attribution = "© OpenStreetMap contributors";
+    public double BottomInset;   // height of the window's bar over the bottom of the map
+    static readonly Brush AttrBrush = F(Color.FromArgb(200, 210, 216, 228)), AttrBack = F(Color.FromArgb(150, 20, 24, 34));
     static readonly Pen PoiEdge = new(new SolidColorBrush(Color.FromArgb(235, 255, 255, 255)), 2.2);
     static readonly Brush PoiShadow = F(Color.FromArgb(90, 0, 0, 0));
 
@@ -512,6 +519,27 @@ public sealed class MapControl : FrameworkElement
                 set.Draw(dc, ClassBrush[cls], b => Wd(cls, b));
             }
         }
+        if (drawRoads)
+            for (int l = 0; l < m.RacewayX.Count; l++)
+            {
+                float[] xs = m.RacewayX[l], zs = m.RacewayZ[l];
+                var g = new StreamGeometry();
+                using (var c = g.Open())
+                {
+                    bool open = false;
+                    for (int k = 0; k < xs.Length; k++)
+                    {
+                        bool near = MathF.Abs(xs[k] - cx) < radius * 1.5f && MathF.Abs(zs[k] - cz) < radius * 1.5f;
+                        var q = P(xs[k], zs[k]);
+                        if (!near || (tilted && q.Sc < 0.28)) { open = false; continue; }
+                        if (!open) { c.BeginFigure(new Point(q.X, q.Y), false, false); open = true; }
+                        else c.LineTo(new Point(q.X, q.Y), true, true);
+                    }
+                }
+                g.Freeze();
+                dc.DrawGeometry(null, RacewayBase, g);
+                dc.DrawGeometry(null, RacewayDash, g);
+            }
         DrawRoads(buckets, 0);
         foreach (int e in ferryEdges)
         {
@@ -702,6 +730,12 @@ public sealed class MapControl : FrameworkElement
             grad.Freeze();
             dc.DrawRectangle(grad, null, new Rect(0, 0, W, fadeTo));
         }
+
+        // OpenStreetMap licence: the attribution stays visible on every map view
+        var at = new FormattedText(Attribution, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, FaceNormal, 11, AttrBrush, 1.0);
+        double ay = H - BottomInset - at.Height - 4;
+        dc.DrawRectangle(AttrBack, null, new Rect(W - at.Width - 10, ay, at.Width + 10, at.Height + 4));
+        dc.DrawText(at, new Point(W - at.Width - 5, ay + 2));
 
         if (PlanMode || !HasFix) return;   // no car position: no car marker
         var tp = (X: px, Y: py);

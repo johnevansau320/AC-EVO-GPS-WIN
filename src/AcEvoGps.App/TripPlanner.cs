@@ -292,8 +292,8 @@ public sealed partial class MainWindow
     /// <summary>Test hook: --plan "Start|Stop|Destination" builds that plan and shows the preview (--plan-save also saves it).</summary>
     void AutoPlan(string spec, bool save)
     {
-        if (map == null) return;
-        StopPoint? Find(string n) { var c = map.Cities.FirstOrDefault(x => x.Key == City.Normalize(n.Trim())); return c == null ? null : new StopPoint { X = c.X, Z = c.Z, Name = c.Name }; }
+        if (search == null) return;
+        StopPoint? Find(string n) { var h = search.Find(n, 1).FirstOrDefault(); return h == null ? null : new StopPoint { X = h.X, Z = h.Z, Name = h.Title }; }
         var names = spec.Split('|');
         plan = new PlanDraft { Start = Find(names[0]), Dest = Find(names[^1]) };
         foreach (var n in names.Skip(1).Take(Math.Max(0, names.Length - 2))) if (Find(n) is { } sp) plan.Stops.Add(sp);
