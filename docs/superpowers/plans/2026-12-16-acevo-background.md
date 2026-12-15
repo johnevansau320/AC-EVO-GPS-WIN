@@ -439,3 +439,29 @@
   - In the release checklist, the map package to ship becomes `2026.12.16-1`.
 - [ ] **Step 3: Run** `dotnet test` and `node --test "web/test/*.test.mjs"`. Expected: all pass.
 - [ ] **Step 4: Commit** "Background: measured frame times, findings and README".
+
+### Task 9: The owner's icon and a blue top bar (added 2026-12-16 at the owner's request)
+
+**Files:**
+- Modify: `src/AcEvoGps.App/MainWindow.cs` (banner and "then" box), `web/index.html` (`#banner`, `#bThen`), Android `TurnBanner.kt` (`bg`, `thenBg`)
+- Icons (only once the owner has saved the picture to disk): `tools/make-icon.ps1 -Source <file> -AndroidRepo ..\ACEVO-GPS` regenerates `src/AcEvoGps.App/Assets/app.ico` and `icon-512.png`, the web icons and the Android launcher icons
+- Test: `tests/AcEvoGps.App.Tests/ReleaseFilesTests.cs`, `web/test/shell.test.mjs`, Android `MapStyleTest.kt`
+
+**Rules:**
+- The top bar (turn banner) and the "then" box become #113096, keeping their current opacity: 240/255 on Windows, .94 on the web, 235/255 on Android.
+- The map's next-turn marker keeps its green: the owner asked for the top bar only.
+- The owner's picture is used as it is, a square image with its own rounded frame.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `Top_bar_is_blue`, in C#: the reflection or text check that ReleaseFilesTests already uses for files. The `MainWindow.cs` source contains `Color.FromArgb(240, 0x11, 0x30, 0x96)` twice and no `240, 18, 92, 58`.
+  - `Top_bar_is_blue`, on the web: in `index.html`, `#banner` and `#bThen` have `background:rgba(17,48,150,.94)`.
+  - `topBarIsBlue`, on Android: `TurnBanner.BAR` == `Color.argb(235, 17, 48, 150)`. Make the colour a `const val BAR: Int` in the companion object so that the JVM test can read it.
+- [ ] **Step 2: Run the three suites.** Expected: the three new tests FAIL.
+- [ ] **Step 3: Change the colours.** Then sync the web app to the Android repo.
+- [ ] **Step 4: Run the three suites and `sync-web -Check`.** Expected: all pass.
+- [ ] **Step 5: Icons.** Run when the file is available:
+  1. `powershell -File tools/make-icon.ps1 -Source <file> -AndroidRepo ..\ACEVO-GPS`.
+  2. Check the 16, 32 and 256 px frames and the Android launcher icon by eye.
+  3. Run the suites again.
+  - If the file is not available, record it in the ledger as left for the owner. That leaves Step 5 open, and it does not block the commit.
+- [ ] **Step 6: Commit** in each repo: "Blue top bar (#113096)" and, if done, "The owner's app icon".
