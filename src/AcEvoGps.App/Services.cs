@@ -30,6 +30,8 @@ public sealed class AppSettings
     string unitSystem = "metric";
     /// <summary>"metric" or "imperial" (anything else, such as the ATS app's "game", reads as metric).</summary>
     public string UnitSystem { get => unitSystem; set => unitSystem = value == "imperial" ? "imperial" : "metric"; }
+    string mapStyle = "osm";
+    public string MapStyle { get => mapStyle; set => mapStyle = MapStyles.Normalize(value); }   // "osm" (OpenStreetMap, light) or "dark"
     public bool VoiceOn { get; set; } = true;
     /// <summary>Look for a newer release on GitHub about once a day (nothing is downloaded; the notice opens the release page).</summary>
     public bool CheckUpdates { get; set; } = true;
@@ -60,9 +62,12 @@ public sealed class AppSettings
     public static string DataDir => PathOverride != null ? Path.GetDirectoryName(Path.GetFullPath(PathOverride))! : Dir;
     public static string FilePath => PathOverride ?? Path.Combine(Dir, "windows_app.json");
 
+    // the window position is NaN until the window has been placed once: JSON has no NaN, so it is written as "NaN"
+    static readonly JsonSerializerOptions Json = new() { WriteIndented = true, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
+
     public static AppSettings Load()
     {
-        try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings(); }
+        try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Json) ?? new AppSettings(); }
         catch { return new AppSettings(); }
     }
 
@@ -71,7 +76,7 @@ public sealed class AppSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
         }
         catch { /* read-only profile: not fatal */ }
     }

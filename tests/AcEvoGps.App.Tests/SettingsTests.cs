@@ -58,4 +58,19 @@ public class SettingsTests : IDisposable
         Assert.Equal(new Version(0, 4, 0), UpdateCheck.FromJson(both, current)!.Latest);
         Assert.Null(UpdateCheck.FromJson(onlyMaps, current));
     }
+
+    [Fact]
+    public void Map_style_defaults_to_osm_and_survives_a_save()
+    {
+        string p = Path.Combine(_dir, "windows_app.json");
+        AppSettings.PathOverride = p;
+        Assert.Equal("osm", new AppSettings().MapStyle);
+
+        var s = new AppSettings { MapStyle = "dark" };
+        s.Save();
+        Assert.Equal("dark", AppSettings.Load().MapStyle);
+
+        File.WriteAllText(p, """{ "MapStyle": "Night" }""");
+        Assert.Equal("osm", AppSettings.Load().MapStyle);
+    }
 }

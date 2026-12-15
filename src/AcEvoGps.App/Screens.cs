@@ -239,6 +239,13 @@ public sealed partial class MainWindow
             unitButtons.Add((rb, id)); sp.Children.Add(rb);
         }
         if (!unitButtons.Any(b => b.Item1.IsChecked == true)) unitButtons[0].Item1.IsChecked = true;
+        sp.Children.Add(H("Map style"));
+        var styleButtons = new List<(RadioButton, string)>();
+        foreach (var (id, label) in new[] { ("osm", "OpenStreetMap"), ("dark", "Dark") })
+        {
+            var rb = new RadioButton { Content = label, GroupName = "mapstyle", IsChecked = cfg.MapStyle == id, Foreground = Brushes.White, Margin = new Thickness(0, 2, 0, 2) };
+            styleButtons.Add((rb, id)); sp.Children.Add(rb);
+        }
 
         sp.Children.Add(H("Developer tools"));
         var dev = new CheckBox { Content = new TextBlock { Text = "Developer tools (record drives, calibration points from the map's right-click menu)", TextWrapping = TextWrapping.Wrap }, IsChecked = cfg.DeveloperTools, Foreground = Brushes.White };
@@ -287,6 +294,8 @@ public sealed partial class MainWindow
                 if (tripOpen) UpdateTrip();
                 NavTick();
             }
+            cfg.MapStyle = styleButtons.FirstOrDefault(b => b.Item1.IsChecked == true).Item2 ?? "osm";
+            mapView.Palette = MapStyles.For(cfg.MapStyle);
             cfg.Save();
         }
         double opBefore = Opacity;

@@ -86,6 +86,7 @@ public sealed partial class MainWindow : Window
         else WindowStartupLocation = WindowStartupLocation.CenterScreen;
         if (cfg.Maximized) WindowState = WindowState.Maximized;
         Topmost = cfg.Topmost;
+        mapView.Palette = MapStyles.For(cfg.MapStyle);
         Opacity = cfg.Opacity;
         if (float.TryParse(ArgAfter("--zoom"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var zoomArg)) mapView.UserZoom = Math.Clamp(zoomArg, 0.35f, 10f);   // test only
         voice.Enabled = cfg.VoiceOn;

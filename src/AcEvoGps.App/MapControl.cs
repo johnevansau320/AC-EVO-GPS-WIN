@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using AcEvoGps.Map.Build;
 
 namespace AcEvoGps.App;
 
@@ -37,24 +38,9 @@ public sealed class MapControl : FrameworkElement
 
     static readonly float[] WidthsM = { 7f, 11f, 18f, 8f };
     // road atlas look: steel-blue roads with a darker outline on a slate background
-    static readonly Brush[] ClassBrush =
-    {
-        F(Color.FromRgb(70, 96, 128)), F(Color.FromRgb(84, 114, 150)), F(Color.FromRgb(236, 190, 90)), F(Color.FromRgb(64, 88, 118)),
-    };
-    static readonly Brush[] CasingBrushes =
-    {
-        F(Color.FromRgb(26, 32, 44)), F(Color.FromRgb(26, 32, 44)), F(Color.FromRgb(120, 84, 24)), F(Color.FromRgb(26, 32, 44)),
-    };
-    static readonly Brush[] AreaBrush =
-    {
-        F(Color.FromRgb(52, 64, 84)), F(Color.FromRgb(226, 190, 136)), F(Color.FromRgb(212, 160, 92)), F(Color.FromRgb(112, 160, 104)),
-    };
     static readonly Brush ShieldYellow = F(Color.FromRgb(255, 204, 0)), ShieldDark = F(Color.FromRgb(20, 20, 20));
     static readonly Brush ShieldBlue = F(Color.FromRgb(0, 64, 176)), PillBrush = F(Color.FromArgb(235, 250, 250, 252)), PillText = F(Color.FromRgb(30, 36, 48));
-    static readonly Brush Bg = F(Color.FromRgb(34, 40, 54));
     static readonly Brush RouteBrush = F(Color.FromRgb(36, 132, 255)), CasingBrush = F(Color.FromArgb(235, 255, 255, 255));
-    static readonly Brush CityBrush = F(Color.FromArgb(230, 220, 226, 236));
-    static readonly Brush MsgBrush = F(Color.FromArgb(220, 220, 226, 236));
     // point-of-interest badges: a coloured rounded square with a white pictogram (see PoiIcons)
     static readonly Dictionary<int, Geometry> PoiGeo = PoiIcons.Paths.ToDictionary(kv => kv.Key, kv => { var g = Geometry.Parse(kv.Value); g.Freeze(); return g; });
     static readonly Dictionary<int, Brush> PoiFill = PoiIcons.Colors.ToDictionary(kv => kv.Key, kv => F(Color.FromRgb(kv.Value.R, kv.Value.G, kv.Value.B)));
@@ -70,7 +56,6 @@ public sealed class MapControl : FrameworkElement
     public double BottomInset;   // height of the window's bar over the bottom of the map
     public IReadOnlyList<IReadOnlyList<(float X, float Z)>> Traces = Array.Empty<IReadOnlyList<(float X, float Z)>>();   // recorded drives (developer tools)
     static readonly Pen TracePen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(110, 255, 170, 60)), 2) { LineJoin = PenLineJoin.Round });
-    static readonly Brush AttrBrush = F(Color.FromArgb(200, 210, 216, 228)), AttrBack = F(Color.FromArgb(150, 20, 24, 34));
     static readonly Pen PoiEdge = new(new SolidColorBrush(Color.FromArgb(235, 255, 255, 255)), 2.2);
     static readonly Brush PoiShadow = F(Color.FromArgb(90, 0, 0, 0));
 
@@ -331,6 +316,34 @@ public sealed class MapControl : FrameworkElement
     // plan mode: the map shows a planned trip (north up, any zoom, no truck) instead of following the truck
     public string EmptyText = "Loading the map…";   // drawn while there is no map
 
+    /// <summary>The map style's brushes, made once per palette.</summary>
+    sealed class Style
+    {
+        public readonly MapPalette Palette;
+        public readonly Brush Bg, Text, Halo, AttrBack, Waterway;
+        public readonly Color BgColor;
+        public readonly Brush[] Road, Casing;
+        public readonly Brush[] Area = new Brush[10];
+        public Style(MapPalette p)
+        {
+            Palette = p;
+            BgColor = MapStyles.ToColor(p.Bg);
+            Bg = F(BgColor); Text = F(MapStyles.ToColor(p.Text)); Halo = F(MapStyles.ToColor(p.Halo, 170)); AttrBack = F(MapStyles.ToColor(p.Halo, 150));
+            Waterway = F(MapStyles.ToColor(p.Waterway));
+            Road = new[] { p.Road0, p.Road1, p.Road2, p.Road3 }.Select(h => F(MapStyles.ToColor(h))).ToArray();
+            Casing = new[] { p.Casing0, p.Casing1, p.Casing2, p.Casing3 }.Select(h => F(MapStyles.ToColor(h))).ToArray();
+            for (int k = 1; k <= 9; k++) Area[k] = F(MapStyles.ToColor(p.Area((AreaKind)k)));
+        }
+    }
+    Style style = new(MapStyles.Osm);
+
+    /// <summary>The map style (OpenStreetMap or Dark). Setting it redraws at once.</summary>
+    public MapPalette Palette
+    {
+        get => style.Palette;
+        set { if (value != style.Palette) { style = new Style(value); textCache.Clear(); InvalidateVisual(); } }
+    }
+
     public bool PlanMode;
     public float[] PlanPts = Array.Empty<float>();
     public int[] PlanEdgePt = Array.Empty<int>();
@@ -373,7 +386,6 @@ public sealed class MapControl : FrameworkElement
         dc.DrawText(ft, new Point(x - ft.Width / 2, y - ft.Height / 2));
     }
 
-    static readonly Brush CityShadow = F(Color.FromArgb(150, 10, 12, 20)), CityText = F(Color.FromArgb(225, 236, 224, 228));
     static readonly Brush BorderRed = F(Color.FromRgb(200, 40, 40));
 
     protected override void OnRender(DrawingContext dc)
@@ -393,10 +405,11 @@ public sealed class MapControl : FrameworkElement
         }
         bool tilted = tilt >= 0.001;
 
-        dc.DrawRectangle(Bg, null, new Rect(0, 0, W, H));
-        if (m == null) { Center(dc, EmptyText, W / 2, H / 2, 16, MsgBrush, false); return; }
+        var st = style;
+        dc.DrawRectangle(st.Bg, null, new Rect(0, 0, W, H));
+        if (m == null) { Center(dc, EmptyText, W / 2, H / 2, 16, st.Text, false); return; }
         if (overview && HasFix) { overview = false; Free = false; FreeChanged?.Invoke(false); }   // the car has a position: follow it
-        if (!HasFix && !PlanMode && !Free) { Center(dc, "Waiting for the game…", W / 2, H / 2, 16, MsgBrush, false); return; }
+        if (!HasFix && !PlanMode && !Free) { Center(dc, "Waiting for the game…", W / 2, H / 2, 16, st.Text, false); return; }
         double s = PxPerM; bool isFree = Free; double vb = ViewBearing;
         double px = isFree ? W / 2 : PivotX, py = isFree ? H / 2 : PivotY;
         double cs = Math.Cos(vb), sn = Math.Sin(vb);
@@ -425,28 +438,77 @@ public sealed class MapControl : FrameworkElement
             buckets[cls].Add(e);
         });
 
-        // lots, yards and green patches under the roads
-        if (zoom > 0.4)
-            foreach (var a in m.Areas)
+        // the OpenStreetMap background: one nonzero fill per area kind, in kind order (holes are wound the other way, so they stay open)
+        (double X, double Y) Flat(float wx, float wz) { double a = wx - cx, b = wz - cz; return (px + (a * cs + b * sn) * s, py - (a * sn - b * cs) * s); }
+        double yCut = double.NegativeInfinity;   // tilted: rings are cut where the view's scale falls to 0.28 (the near edge of what is drawn)
+        if (tilted)
+        {
+            double lo = py - 20 * H, hi = py;
+            if (Warp(px, lo, px, py, E).Sc >= 0.28) yCut = lo;
+            else
             {
-                if (a.MaxX < cx - radius || a.MinX > cx + radius || a.MaxZ < cz - radius || a.MinZ > cz + radius) continue;
-                var g = new StreamGeometry();
-                bool ok = true;
-                using (var c = g.Open())
-                {
-                    pts.Clear();
-                    for (int k = 0; k < a.X[0].Length; k++)
-                    {
-                        var q = P(a.X[0][k], a.Z[0][k]);
-                        if (tilted && q.Sc < 0.28) { ok = false; break; }
-                        pts.Add(new Point(q.X, q.Y));
-                    }
-                    if (ok) { c.BeginFigure(pts[0], true, true); c.PolyLineTo(pts.GetRange(1, pts.Count - 1), true, false); }
-                }
-                if (!ok) continue;
-                g.Freeze();
-                dc.DrawGeometry(AreaBrush[Math.Min(3, (int)a.Kind & 3)], null, g);
+                for (int i = 0; i < 30; i++) { double mid = (lo + hi) / 2; if (Warp(px, mid, px, py, E).Sc >= 0.28) hi = mid; else lo = mid; }
+                yCut = hi;
             }
+        }
+        var kindGeo = new StreamGeometry[10];
+        var kindCtx = new StreamGeometryContext?[10];
+        var flat = new List<Point>(); var cut = new List<Point>();
+        foreach (var a in m.Areas)
+        {
+            if (a.MaxX < cx - radius || a.MinX > cx + radius || a.MaxZ < cz - radius || a.MinZ > cz + radius) continue;
+            if ((a.MaxX - a.MinX) * s < 2 && (a.MaxZ - a.MinZ) * s < 2) continue;   // under 2 px: skipped
+            int k = (int)a.Kind;
+            if (k < 1 || k > 9) continue;
+            for (int r = 0; r < a.X.Length; r++)
+            {
+                flat.Clear();
+                float[] xs = a.X[r], zs = a.Z[r];
+                for (int i = 0; i < xs.Length; i++) { var f = Flat(xs[i], zs[i]); flat.Add(new Point(f.X, f.Y)); }
+                List<Point> ring = flat;
+                if (tilted) { RingClip.ClipBelow(flat, yCut, cut); ring = cut; }
+                if (ring.Count < 3) continue;
+                if (kindCtx[k] == null) { kindGeo[k] = new StreamGeometry { FillRule = FillRule.Nonzero }; kindCtx[k] = kindGeo[k].Open(); }
+                pts.Clear();
+                foreach (var p in ring) { var q = Warp(p.X, p.Y, px, py, E); pts.Add(new Point(q.X, q.Y)); }
+                kindCtx[k]!.BeginFigure(pts[0], true, true);
+                kindCtx[k]!.PolyLineTo(pts.GetRange(1, pts.Count - 1), false, false);
+            }
+        }
+        for (int k = 1; k <= 9; k++)
+        {
+            if (kindCtx[k] == null) continue;
+            kindCtx[k]!.Close();
+            kindGeo[k].Freeze();
+            dc.DrawGeometry(st.Area[k], null, kindGeo[k]);
+        }
+
+        // rivers and streams (streams only from 0.25 px per metre); cut where they pass the near edge
+        foreach (var (kind, wx, wz) in m.Waterways)
+        {
+            bool river = kind == WaterwayKind.River;
+            if (!river && s < 0.25) continue;
+            double width = Math.Max((river ? 6 : 2) * s, river ? 1.5 : 1);
+            var g = new StreamGeometry();
+            bool any = false;
+            using (var c = g.Open())
+            {
+                bool open = false;
+                for (int i = 0; i < wx.Length; i++)
+                {
+                    float dx = wx[i] - cx, dz = wz[i] - cz;
+                    var f = Flat(wx[i], wz[i]);
+                    bool near = dx * dx + dz * dz <= (double)radius * radius && f.Y >= yCut;
+                    if (!near) { open = false; continue; }
+                    var q = Warp(f.X, f.Y, px, py, E);
+                    if (!open) { c.BeginFigure(new Point(q.X, q.Y), false, false); open = true; }
+                    else { c.LineTo(new Point(q.X, q.Y), true, true); any = true; }
+                }
+            }
+            if (!any) continue;
+            g.Freeze();
+            dc.DrawGeometry(null, new Pen(st.Waterway, width) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, g);
+        }
 
         // roads: outline pass, then fill pass (per class, per depth band so far roads get thinner).
         // Roads on flyovers and bridges are drawn after the rest, raised and with a shadow, so the roads below pass underneath.
@@ -516,14 +578,14 @@ public sealed class MapControl : FrameworkElement
                 if (bk[cls].Count == 0) continue;
                 var set = new BandSet();
                 foreach (int e in bk[cls]) EdgeRuns(set, e, mode);
-                set.Draw(dc, CasingBrushes[cls], b => Wd(cls, b) + 2.6);
+                set.Draw(dc, st.Casing[cls], b => Wd(cls, b) + 2.6);
             }
             foreach (int cls in order)
             {
                 if (bk[cls].Count == 0) continue;
                 var set = new BandSet();
                 foreach (int e in bk[cls]) EdgeRuns(set, e, mode);
-                set.Draw(dc, ClassBrush[cls], b => Wd(cls, b));
+                set.Draw(dc, st.Road[cls], b => Wd(cls, b));
             }
         }
         if (drawRoads)
@@ -667,7 +729,7 @@ public sealed class MapControl : FrameworkElement
                 double f = Fs(q.Sc);
                 Scaled(q.X, q.Y, f, () =>
                 {
-                    var sh = Text(name, size, CityShadow, true); var ft = Text(name, size, CityText, true);
+                    var sh = Text(name, size, st.Halo, true); var ft = Text(name, size, st.Text, true);
                     dc.DrawText(sh, new Point(q.X - ft.Width / 2 + 1.5, q.Y - ft.Height / 2 + 1.5));
                     dc.DrawText(ft, new Point(q.X - ft.Width / 2, q.Y - ft.Height / 2));
                 });
@@ -752,16 +814,16 @@ public sealed class MapControl : FrameworkElement
             double sT = Math.Sin(tilt), cT = Math.Cos(tilt);
             double scFar = E / (E + yMax * sT), yFar = py - yMax * cT * scFar;
             double fadeTo = Math.Max(yFar + 60, H * 0.2);
-            var hz = Color.FromRgb(34, 40, 54);
+            var hz = st.BgColor;
             var grad = new LinearGradientBrush(new GradientStopCollection { new GradientStop(hz, 0), new GradientStop(Color.FromArgb((byte)(255 * Math.Min(1, tilt / TiltMax)), hz.R, hz.G, hz.B), 0.35), new GradientStop(Color.FromArgb(0, hz.R, hz.G, hz.B), 1) }, new Point(0, 0), new Point(0, 1));
             grad.Freeze();
             dc.DrawRectangle(grad, null, new Rect(0, 0, W, fadeTo));
         }
 
         // OpenStreetMap licence: the attribution stays visible on every map view
-        var at = new FormattedText(Attribution, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, FaceNormal, 11, AttrBrush, 1.0);
+        var at = new FormattedText(Attribution, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, FaceNormal, 11, st.Text, 1.0);
         double ay = H - BottomInset - at.Height - 4;
-        dc.DrawRectangle(AttrBack, null, new Rect(W - at.Width - 10, ay, at.Width + 10, at.Height + 4));
+        dc.DrawRectangle(st.AttrBack, null, new Rect(W - at.Width - 10, ay, at.Width + 10, at.Height + 4));
         dc.DrawText(at, new Point(W - at.Width - 5, ay + 2));
 
         if (PlanMode || !HasFix) return;   // no car position: no car marker
