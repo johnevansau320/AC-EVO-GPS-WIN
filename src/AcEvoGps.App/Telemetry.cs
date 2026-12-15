@@ -29,6 +29,10 @@ public sealed class MotionFilter
     int gCount, gHead; float lastPush = -1e9f;
     public bool HaveFix => haveFix;
 
+    /// <summary>Whether a car state moves the position: while driving, and once when the game starts paused (the first fix, so the car shows).</summary>
+    public static bool TakesPosition(CarState s, bool haveFix) =>
+        s.Status == CarStatus.Driving || (s.Status == CarStatus.Paused && s.HasPosition && !haveFix);
+
     void PushAlt(float y)
     {
         Altitude = y;

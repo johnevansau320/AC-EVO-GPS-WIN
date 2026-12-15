@@ -196,13 +196,15 @@ public sealed class MapControl : FrameworkElement
         FreeChanged?.Invoke(true);
     }
 
+    float overviewCx, overviewCz;
+    internal (float X, float Z) FreeCentre => (freeCx, freeCz);
     bool overview;   // showing the map without a car position (no game, no calibration): north up, free to pan
 
     /// <summary>Shows the map north up around (cx, cz) while there is no car position; the view follows the car once it has one.</summary>
     public void ShowOverview(float cx, float cz)
     {
         if (HasFix || PlanMode) return;
-        overview = true; Free = true; freeBearing = 0; freeCx = cx; freeCz = cz;
+        overview = true; Free = true; freeBearing = 0; freeCx = cx; freeCz = cz; overviewCx = cx; overviewCz = cz;
         InvalidateVisual();
     }
 
@@ -343,7 +345,10 @@ public sealed class MapControl : FrameworkElement
 
     public void HidePlan()
     {
-        PlanMode = false; Free = false; Pins = new(); PlanPts = Array.Empty<float>(); PlanEdgePt = Array.Empty<int>(); PlanLift = Array.Empty<byte>(); UserZoom = DefaultZoom;
+        PlanMode = false; Pins = new();
+        // without a car position there is nothing to follow: back to the map where it was (as the web app)
+        if (!HasFix) { Free = true; overview = true; freeBearing = 0; freeCx = overviewCx; freeCz = overviewCz; } else Free = false;
+        PlanPts = Array.Empty<float>(); PlanEdgePt = Array.Empty<int>(); PlanLift = Array.Empty<byte>(); UserZoom = DefaultZoom;
         InvalidateVisual();
     }
     public float SpeedKmh;

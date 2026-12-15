@@ -75,7 +75,7 @@ public sealed partial class MainWindow
     {
         car = s;
         long now = clock.ElapsedMilliseconds;
-        if (s.Status == CarStatus.Driving) motion.Update(s, now);
+        if (MotionFilter.TakesPosition(s, motion.HaveFix)) motion.Update(s, now);
         bool hadFix = mapView.HasFix;
         mapView.HasFix = s.HasPosition;
         if (hadFix && !s.HasPosition && map != null) mapView.ShowOverview(motion.X, motion.Z);   // the game stopped: keep showing the map there
