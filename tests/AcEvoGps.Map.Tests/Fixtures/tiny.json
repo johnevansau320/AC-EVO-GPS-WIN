@@ -1,0 +1,17 @@
+{
+  "version": 0.6,
+  "generator": "hand-written test fixture",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-15T00:50:18Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+    { "type": "node", "id": 1, "lat": 50.3800, "lon": 6.9300 },
+    { "type": "node", "id": 2, "lat": 50.3810, "lon": 6.9310 },
+    { "type": "node", "id": 3, "lat": 50.3820, "lon": 6.9320 },
+    { "type": "node", "id": 4, "lat": 50.3830, "lon": 6.9330, "tags": { "place": "town", "name": "Adenau" } },
+    { "type": "node", "id": 5, "lat": 50.3805, "lon": 6.9302, "tags": { "addr:street": "Hauptstraße", "addr:housenumber": "12", "addr:city": "Adenau" } },
+    { "type": "way", "id": 100, "nodes": [1, 2, 3], "tags": { "highway": "secondary", "name": "Hauptstraße", "ref": "B 257" } },
+    { "type": "way", "id": 101, "nodes": [3, 999, 2], "tags": { "highway": "residential", "name": "Mühlenweg" } }
+  ]
+}
