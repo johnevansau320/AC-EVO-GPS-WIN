@@ -4,8 +4,9 @@ Turn-by-turn satnav for the free-roam map of **Assetto Corsa EVO** (the Eifel re
 [ETS2-ATS GPS](https://github.com/johnevansau320/ETS2-ATS-GPS-Win): a Windows app on the gaming PC that reads the car's live position,
 with an Android app and a web app on the same network. Licensed under GPL-3.0 (see LICENSE).
 
-Work in progress. So far: the telemetry library (`src/AcEvoGps.Telemetry`) that reads AC EVO's shared memory read-only, and developer tools
-in `tools/`. Design and plans are in `docs/superpowers/`.
+Work in progress. So far: the telemetry library (`src/AcEvoGps.Telemetry`) that reads AC EVO's shared memory read-only, the map
+library and map tool (`src/AcEvoGps.Map`, `tools/AcEvoMapTool`), and the Windows app (`src/AcEvoGps.App`). Design and plans are in
+`docs/superpowers/`.
 
 Build and test (needs the .NET 8 SDK):
 
@@ -13,6 +14,18 @@ Build and test (needs the .NET 8 SDK):
 dotnet build
 dotnet test
 ```
+
+## Windows app
+
+The app (`src/AcEvoGps.App`, a WPF app for Windows 10 1809 or newer) is a port of the ETS2-ATS GPS Windows app, cut down to what free
+roam needs: search, routing, voice guidance, waypoints, saved and planned trips, and a built-in server for the phone and web apps
+(port 31388). Run it with:
+
+```
+dotnet run --project src/AcEvoGps.App
+```
+
+Settings live in `%APPDATA%\ACEVO-GPS`.
 
 ## Map data
 

@@ -1,0 +1,501 @@
+using System.Globalization;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace AcEvoGps.App;
+
+/// <summary>Routing, guidance, waypoints, saved trips and POIs (logic part of the main window).</summary>
+public sealed partial class MainWindow
+{
+    // route state
+    bool hasDest, destIsPoi, routing;
+    float destX, destZ; string destName = "";
+    (float X, float Z, string Name, List<StopPoint> Stops)? resume;
+    List<StopPoint> waypoints = new();
+    float afterM, afterS;
+    string startLabel = "Start";
+    float routeRemainingM = -1f, routeEtaMin = -1f, paceRatio = 1f;
+    long lastPaceMs, lastReroute;
+    const float NearDestM = 120f;   // metres: this close to the destination the app stops recalculating
+    bool offAnnounced;
+    string lastNextText = "";
+    // trip stats
+    float tripBase, tripMaxKmh; long tripDriveMs, lastTripMs, lastPlaceCheck;
+    BuiltInServer? server;
+
+    // ------------------------------------------------------------------------------ map --
+
+    /// <summary>Loads the installed map data (Task 3 fills this in).</summary>
+    async Task LoadMapAsync()
+    {
+        await Task.CompletedTask;
+        SetBannerMessage("No map data");
+    }
+
+    /// <summary>Makes <paramref name="m"/> the map in use: router, navigator, map view.</summary>
+    void UseMap(MapData m)
+    {
+        var rt = new Router(m) { Mode = routeMode };
+        rt.SetAvoid(cfg.Avoid.Select(a => (a.X, a.Z)));
+        CancelRoute();
+        map = m; router = rt; nav = new Navigator(m, rt);
+        mapView.Map = m;
+        SetBannerMessage(null); ClearManeuver();
+        if (autoGoto != null || autoTrip || autoPlan != null || ArgAfter("--open") != null || autoTripsExport != null || autoTripsImport != null) _ = AutoStartAsync();
+    }
+
+    async Task AutoStartAsync()
+    {
+        if (autoPlan != null) { await Task.Delay(500); AutoPlan(autoPlan, autoPlanSave); }
+        if (autoTripsExport != null || autoTripsImport != null) { await Task.Delay(500); AutoTripFiles(autoTripsExport, autoTripsImport); }
+        for (int i = 0; i < 100 && (car == null || !car.HasPosition); i++) await Task.Delay(100);
+        if (autoGoto != null && map != null)
+        {
+            var c = map.Cities.FirstOrDefault(x => x.Key == City.Normalize(autoGoto));
+            if (c != null) ComputeRoute(c.X, c.Z, c.Name, announce: true);
+        }
+        if (autoTrip) { await Task.Delay(1500); if (!tripOpen) ToggleTrip(); }
+        // test hook: --open search | stops | trips | plan | poi | settings opens that screen (used to take pictures for the manual)
+        switch (ArgAfter("--open"))
+        {
+            case "search": await Task.Delay(2500); ShowSearch(false); break;
+            case "stops": await Task.Delay(2500); ShowStops(); break;
+            case "trips": await Task.Delay(2500); ShowTrips(); break;
+            case "plan": await Task.Delay(2500); ShowPlanner(); break;
+            case "poi": await Task.Delay(2500); ShowPoiPicker(); break;
+            case "settings": await Task.Delay(2500); ShowSettings(); break;
+        }
+    }
+
+    // ------------------------------------------------------------------------- telemetry --
+
+    void OnCar(CarState s)
+    {
+        car = s;
+        long now = clock.ElapsedMilliseconds;
+        motion.Update(s, now);
+        mapView.HasFix = s.HasPosition;
+        mapView.SpeedKmh = s.SpeedKmh;
+        statusText.Text = StatusText(s.Status, place);
+        speedText.Text = Math.Round(Math.Max(0, Units.Speed(s.SpeedKmh))).ToString(CultureInfo.InvariantCulture);
+        speedUnit.Text = Units.SpeedUnit;
+        if (s.SpeedLimitKmh > 0) { limitText.Text = Math.Round(Units.Speed(s.SpeedLimitKmh)).ToString(CultureInfo.InvariantCulture); limitBox.Visibility = Visibility.Visible; } else limitBox.Visibility = Visibility.Hidden;
+        TrackTrip(s, now);
+        if (s.Status == CarStatus.Driving) { UpdatePlace(now); NavTick(); }
+    }
+
+    internal static string StatusText(CarStatus st, string place) => st switch
+    {
+        CarStatus.NotRunning => "AC EVO not running",
+        CarStatus.InMenus => "In the menus",
+        CarStatus.NotFreeRoam => "Not in free roam",
+        CarStatus.Paused => "Paused",
+        CarStatus.NoCalibration => "No calibration — position unknown",
+        _ => place,
+    };
+
+    // ------------------------------------------------------------------------ guidance --
+
+    void NavTick()
+    {
+        var n = nav;
+        if (n == null || !n.Active) return;
+        var st = n.Update(motion.X, motion.Z, motion.SpeedMps);
+        mapView.RouteIdx = n.CurrentIndex; mapView.NextManeuver = st.Next;
+        if (st.Speech != null) voice.Say(st.Speech);
+        if (st.Arrived && waypoints.Count > 0)
+        {
+            var wp = waypoints[0]; waypoints.RemoveAt(0);
+            n.Clear(); SyncStops();
+            voice.Say("Waypoint reached. Continuing to " + (waypoints.Count > 0 ? waypoints[0].Name : destName));
+            Toast("Waypoint reached: " + wp.Name);
+            ComputeRoute(destX, destZ, destName, reroute: true);
+            return;
+        }
+        if (st.Arrived && resume != null)
+        {
+            var r = resume.Value; resume = null; n.Clear();
+            voice.Say("Back on route to " + r.Name);
+            waypoints = r.Stops.ToList(); SyncStops();
+            ComputeRoute(r.X, r.Z, r.Name, keepStops: true);
+            return;
+        }
+        if (st.Arrived)
+        {
+            mapView.FlagOn = false;
+            infoText.Text = "Arrived at " + destName;
+            SetBannerMessage("You have arrived"); ClearManeuver();
+            n.Clear(); mapView.RoutePts = Array.Empty<float>(); mapView.RouteEdgePt = Array.Empty<int>(); mapView.NextManeuver = null;
+            hasDest = false; SetLaneUi(null);
+            return;
+        }
+        var next = st.Next;
+        lastNextText = next != null ? n.Instruction(next) + " in " + n.ShortDistance(st.DistToNextM) + (next.Towards != null ? " towards " + next.Towards : "") : "";
+        float totM = st.RemainingM + afterM, totS = st.RemainingS + afterS;
+        routeRemainingM = totM;
+        if (next != null)
+        {
+            string what = n.Instruction(next);
+            SetManeuver(next, n.ShortDistance(st.DistToNextM), char.ToUpperInvariant(what[0]) + what[1..] + (next.Towards != null ? " towards " + next.Towards : ""), st.Following);
+        }
+        if (!tripOpen && st.Lanes != null && st.LanesDistM < LaneShowM) SetLaneUi(st.Lanes, n.ShortDistance(st.LanesDistM)); else SetLaneUi(null);
+        UpdatePace(n);
+        float realMin = totS / paceRatio / 60f;
+        routeEtaMin = realMin;
+        string label = waypoints.Count > 0 ? $"{destName} (via {waypoints.Count} stop{(waypoints.Count > 1 ? "s" : "")}, next: {waypoints[0].Name})" : destName;
+        SetInfo(label, n.ShortDistance(totM) + " · " + FormatDuration(realMin) + " · Arrive " + DateTime.Now.AddMinutes(realMin).ToString("HH:mm", CultureInfo.InvariantCulture));
+        bDest1.Text = destName; bDest2.Text = FormatDuration(realMin) + " · " + n.ShortDistance(totM);
+        if (st.OnRoute) offAnnounced = false;   // said again only after the car has really been back on a route
+        if (st.OffRoute) RerouteIfNeeded();
+    }
+
+    /// <summary>Learns how fast the car really travels compared with the router's speeds, so the ETA follows reality.</summary>
+    void UpdatePace(Navigator n)
+    {
+        long now = clock.ElapsedMilliseconds;
+        float dt = (now - lastPaceMs) / 1000f;
+        lastPaceMs = now;
+        float model = n.ModelSpeedMps, actual = motion.SpeedMps;
+        if (dt <= 0 || dt > 5 || model < 5 || actual < 3) return;
+        float ratio = Math.Clamp(actual / model, 0.35f, 1.3f);
+        float a = 1f - MathF.Exp(-dt / 90f);
+        paceRatio = Math.Clamp(paceRatio + (ratio - paceRatio) * a, 0.4f, 1.2f);
+    }
+
+    static readonly Brush InfoYellow = Ui.Frozen(Color.FromRgb(255, 214, 51));
+
+    /// <summary>The route line at the bottom: the destination in white, the distance and times under it in yellow.</summary>
+    void SetInfo(string name, string detail)
+    {
+        infoText.Inlines.Clear();
+        infoText.Inlines.Add(new System.Windows.Documents.Run(name));
+        infoText.Inlines.Add(new System.Windows.Documents.LineBreak());
+        infoText.Inlines.Add(new System.Windows.Documents.Run(detail) { Foreground = InfoYellow });
+    }
+
+    void RerouteIfNeeded()
+    {
+        long now = clock.ElapsedMilliseconds;
+        if (!hasDest || routing || now - lastReroute < 4000) return;
+        // close to the destination (a car park, a yard) there may be no mapped roads: do not recalculate (or keep saying so) there
+        if (MathF.Sqrt((motion.X - destX) * (motion.X - destX) + (motion.Z - destZ) * (motion.Z - destZ)) < NearDestM) return;
+        // only recalculate once the car is back on a mapped road (not while manoeuvring in a car park)
+        if (router != null && router.SnapTo(motion.X, motion.Z, motion.Bearing, 35f) == null) return;
+        lastReroute = now;
+        if (!offAnnounced) { offAnnounced = true; voice.Say("Recalculating"); }   // once per time off the route, not every few seconds
+        ComputeRoute(destX, destZ, destName, reroute: true);
+    }
+
+    void RerouteForModeChange() { if (hasDest && nav?.Active == true && !routing) ComputeRoute(destX, destZ, destName, reroute: true); }
+
+    void CancelRoute()
+    {
+        resume = null; destIsPoi = false; mapView.FlagOn = false; waypoints.Clear(); afterM = 0; afterS = 0; SyncStops();
+        nav?.Clear();
+        routeEtaMin = -1; routeRemainingM = -1; lastNextText = ""; paceRatio = 1; hasDest = false;
+        bDest1.Text = ""; bDest2.Text = "";
+        mapView.RoutePts = Array.Empty<float>(); mapView.RouteEdgePt = Array.Empty<int>(); mapView.NextManeuver = null;
+        SetBannerMessage(null); ClearManeuver(); SetLaneUi(null);
+        infoText.Text = "No route";
+    }
+
+    void ComputeRoute(float x, float z, string name, bool announce = false, bool isPoi = false, bool reroute = false, bool keepStops = false)
+    {
+        var r = router; var n = nav; var m = map;
+        if (r == null || n == null || m == null) { Toast("Map not loaded yet"); return; }
+        if (car == null || !car.HasPosition) { Toast("No car position yet - drive in free roam (Trips > Plan a trip works without the game)"); return; }
+        if (routing) return;
+        routing = true;
+        if (!reroute)
+        {
+            if (isPoi)
+            {
+                if (hasDest && !destIsPoi) resume = (destX, destZ, destName, waypoints.ToList());
+                waypoints = new();
+            }
+            else { resume = null; if (!keepStops) waypoints = new(); }
+            destIsPoi = isPoi;
+        }
+        destX = x; destZ = z; destName = name; hasDest = true;
+        if (!reroute && !isPoi && !keepStops) startLabel = place.Replace("Near ", "") is { Length: > 0 } pl ? pl : "Start";
+        SyncStops();
+        var leg = waypoints.Count > 0 ? waypoints[0] : null;
+        float tx = leg?.X ?? x, tz = leg?.Z ?? z; string tname = leg?.Name ?? name;
+        var chain = waypoints.Skip(1).Select(w => (w.X, w.Z)).Append((x, z)).ToList();
+        bool legIsStop = leg != null;
+        float sx = motion.X, sz = motion.Z, brg = motion.Bearing;
+        if (announce) SetBannerMessage("Calculating route to " + tname + "…");
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => // let the "calculating" message paint first
+        {
+            try
+            {
+                var snap = r.SnapTo(sx, sz, brg, 60f) ?? r.SnapTo(sx, sz, null, 200f);
+                if (snap == null) { SetBannerMessage("You are not on a known road"); return; }
+                int node = r.NearestMainNode(tx, tz);
+                if (node < 0) { SetBannerMessage("Destination is not reachable by road"); return; }
+                float remaining = MathF.Max(1f, m.ELen[snap.De >> 1] - snap.Along);
+                var res = r.Route(snap.De, remaining, node);
+                if (res == null) { SetBannerMessage("No route found"); return; }
+                float am = 0, asec = 0; int prev = node;
+                if (legIsStop)
+                    foreach (var (cx, cz) in chain)
+                    {
+                        int nn = r.NearestMainNode(cx, cz);
+                        if (nn < 0 || nn == prev || r.OutCount(prev) == 0) continue;
+                        int ide = r.OutAt(prev, 0);
+                        var rr = r.Route(ide, m.ELen[ide >> 1], nn);
+                        if (rr != null) { am += rr.LengthM; asec += rr.TimeS; }
+                        prev = nn;
+                    }
+                int total = 0;
+                foreach (int de in res.Edges) total += m.DeCount(de);
+                var pts = new float[total * 2]; var lift = new byte[total]; var starts = new int[res.Edges.Length];
+                int p = 0;
+                for (int i = 0; i < res.Edges.Length; i++)
+                {
+                    int de = res.Edges[i]; starts[i] = p;
+                    for (int k = 0; k < m.DeCount(de); k++) { pts[p * 2] = m.DeX(de, k); pts[p * 2 + 1] = m.DeZ(de, k); lift[p] = (byte)(m.DeLift(de, k) * 2); p++; }
+                }
+                MapControl.SmoothJoins(pts, starts);
+                n.ArriveWord = legIsStop ? "your waypoint" : "your destination";
+                mapView.FlagOn = true; mapView.FlagLink = false;
+                (mapView.FlagX, mapView.FlagZ) = (x, z);
+                afterM = am; afterS = asec;
+                n.SetRoute(res, remaining, reroute);
+                mapView.RoutePts = pts; mapView.RouteLift = lift; mapView.RouteEdgePt = starts; mapView.RouteIdx = 0;
+                SetBannerMessage(null);
+                if (announce)
+                    voice.Say(legIsStop
+                        ? $"Route to {tname}, the first of {waypoints.Count + 1} stops. {n.SpokenDistance(res.LengthM)}. {routeMode.Label} routing."
+                        : $"Route to {name}. {n.SpokenDistance(res.LengthM)}. {routeMode.Label} routing.");
+                NavTick();
+            }
+            catch (Exception e) { SetBannerMessage("Routing failed: " + e.Message); }
+            finally { routing = false; }
+        }));
+    }
+
+    // -------------------------------------------------------------------------- waypoints --
+
+    void SyncStops() { mapView.Stops = waypoints.Select(w => (w.X, w.Z)).ToList(); mapView.InvalidateVisual(); }
+
+    void AddWaypoint(float x, float z, string name)
+    {
+        if (!hasDest) { Toast("Create a route first, then add waypoints"); return; }
+        if (routing) { Toast("Still planning - try again in a moment"); return; }
+        waypoints.Add(new StopPoint { X = x, Z = z, Name = name }); SyncStops();
+        Toast($"Waypoint {waypoints.Count} added: {name}");
+        voice.Say("Waypoint added: " + name);
+        RerouteForModeChange();
+    }
+
+    void ShowStops()
+    {
+        if (!hasDest) { Toast("Create a route with Search first, then add waypoints here"); return; }
+        var names = waypoints.Select((w, i) => $"{i + 1}. {w.Name}").Append("Destination: " + destName).ToList();
+        Dlg.Pick(this, "Route stops", names, i => { if (i < waypoints.Count) StopOptions(i); }, null,
+            ("Add waypoint", () => ShowSearch(true)),
+            ("Clear waypoints", () => { waypoints.Clear(); SyncStops(); RerouteForModeChange(); }));
+    }
+
+    void StopOptions(int i)
+    {
+        if (i >= waypoints.Count) return;
+        var w = waypoints[i];
+        Dlg.Pick(this, w.Name, new[] { "Remove", "Move earlier", "Move later" }, k =>
+        {
+            if (k == 0) waypoints.RemoveAt(i);
+            else if (k == 1 && i > 0) { waypoints.RemoveAt(i); waypoints.Insert(i - 1, w); }
+            else if (k == 2 && i < waypoints.Count - 1) { waypoints.RemoveAt(i); waypoints.Insert(i + 1, w); }
+            SyncStops(); RerouteForModeChange();
+        });
+    }
+
+    // ------------------------------------------------------------------------ saved trips --
+
+    void SaveCurrentTrip()
+    {
+        if (!hasDest || nav?.Active != true) { Toast("Plan a route first, then save it"); return; }
+        if (destIsPoi) { Toast("Finish the POI detour first, then save the trip"); return; }
+        string def = startLabel + " → " + destName;
+        Dlg.Input(this, "Save this trip as", def, v =>
+        {
+            string name = v.Trim().Length > 0 ? v.Trim() : def;
+            cfg.Trips.RemoveAll(t => t.Name == name);
+            cfg.Trips.Insert(0, new SavedTrip
+            {
+                Name = name, Mode = routeMode.Key, Dest = new StopPoint { X = destX, Z = destZ, Name = destName },
+                Stops = waypoints.Select(w => new StopPoint { X = w.X, Z = w.Z, Name = w.Name }).ToList(), LengthM = MathF.Max(0, routeRemainingM),
+            });
+            cfg.Save(); Toast("Trip saved: " + name);
+        }, "Save");
+    }
+
+    void ShowTrips()
+    {
+        var rows = cfg.Trips.Select(t =>
+        {
+            float km = t.LengthM / 1000f;
+            return t.Name + "\n" + (km >= 1 ? $"{km:0} km · " : "") + $"{t.Stops.Count} waypoint{(t.Stops.Count == 1 ? "" : "s")} · " + RouteMode.ByKey(t.Mode).Label;
+        }).ToList();
+        Dlg.Pick(this, "Saved trips", rows, TripOptions, rows.Count == 0 ? "No saved trips yet. Use Plan a trip (no game needed), or plan a route while driving and tap Save current trip." : null,
+            ("Plan a trip…", () => { plan = new PlanDraft(); ShowPlanner(); }), ("Save current trip", SaveCurrentTrip), ("Import / export…", TripFileMenu));
+    }
+
+    void TripOptions(int i)
+    {
+        if (i >= cfg.Trips.Count) return;
+        var t = cfg.Trips[i];
+        var items = new List<string>();
+        if (t.Start != null) items.Add("Drive this trip (to its start first)");
+        items.Add(t.Start != null ? "Drive from here (skip its start)" : "Start this trip from here");
+        items.Add("View / edit the plan"); items.Add("Export this trip…"); items.Add("Rename"); items.Add("Delete");
+        Dlg.Pick(this, t.Name, items, k =>
+        {
+            string what = items[k];
+            if (what.StartsWith("Drive this trip")) StartSavedTrip(t, true);
+            else if (what.StartsWith("Drive from here") || what.StartsWith("Start this trip")) StartSavedTrip(t);
+            else if (what.StartsWith("View")) EditSavedTrip(t);
+            else if (what.StartsWith("Export")) ExportTripsDialog(new List<SavedTrip> { t }, t.Name);
+            else if (what == "Rename")
+                Dlg.Input(this, "Rename trip", t.Name, v =>
+                {
+                    string name = v.Trim();
+                    if (name.Length == 0 || name == t.Name) return;
+                    cfg.Trips.RemoveAll(x => x != t && x.Name == name);
+                    t.Name = name; cfg.Save(); Toast("Renamed to: " + name);
+                }, "Rename");
+            else { cfg.Trips.Remove(t); cfg.Save(); Toast("Deleted: " + t.Name); }
+        });
+    }
+
+    void StartSavedTrip(SavedTrip t, bool viaStart = false)
+    {
+        if (map == null) { Toast("Map not loaded yet"); return; }
+        if (car == null || !car.HasPosition) { Toast("No car position yet - drive in free roam"); return; }
+        if (routing) { Toast("Still planning - try again in a moment"); return; }
+        SetRouteMode(RouteMode.ByKey(t.Mode), false);
+        waypoints = t.Stops.Select(w => new StopPoint { X = w.X, Z = w.Z, Name = w.Name }).ToList(); resume = null;
+        // a planned trip begins at its own start: drive there first unless the car is already close to it
+        if (viaStart && t.Start != null && M.Hypot(t.Start.X - motion.X, t.Start.Z - motion.Z) > 1500f)
+            waypoints.Insert(0, new StopPoint { X = t.Start.X, Z = t.Start.Z, Name = t.Start.Name });
+        ComputeRoute(t.Dest.X, t.Dest.Z, t.Dest.Name, announce: true, keepStops: true);
+    }
+
+    // ---------------------------------------------------------------------- avoid / point menu --
+
+    void AvoidRoadAt(float x, float z)
+    {
+        cfg.Avoid.Add(new StopPoint { X = x, Z = z }); cfg.Save();
+        router?.SetAvoid(cfg.Avoid.Select(a => (a.X, a.Z)));
+        Toast($"Avoiding the road here ({cfg.Avoid.Count} avoided in total)");
+        voice.Say("Avoiding that road"); RerouteForModeChange();
+    }
+
+    void ClearAvoid()
+    {
+        cfg.Avoid.Clear(); cfg.Save(); router?.SetAvoid(Array.Empty<(float, float)>());
+        Toast("Avoided roads cleared"); RerouteForModeChange();
+    }
+
+    void OnPointRequested(float x, float z)
+    {
+        if (planning) { PlanPointMenu(x, z); return; }
+        bool canStop = hasDest && nav?.Active == true;
+        var items = canStop ? new[] { "Navigate here", "Add as waypoint", "Avoid road here" } : new[] { "Navigate here", "Avoid road here" };
+        Dlg.Pick(this, "This point on the map", items, i =>
+        {
+            switch (items[i])
+            {
+                case "Navigate here": ComputeRoute(x, z, "Selected point", announce: true); break;
+                case "Add as waypoint": AddWaypoint(x, z, "Selected point"); break;
+                default: AvoidRoadAt(x, z); break;
+            }
+        });
+    }
+
+    void ShowSearch(bool asWaypoint)
+    {
+        if (map == null) { Toast("Map not loaded yet"); return; }
+        Dlg.Search(this, asWaypoint ? "Add waypoint" : "Navigate to", map.Cities, c =>
+        {
+            if (asWaypoint) AddWaypoint(c.X, c.Z, c.Name);
+            else if (hasDest && nav?.Active == true)
+                Dlg.Pick(this, c.Name, new[] { "Add as waypoint", "New destination (replace route)" }, k =>
+                {
+                    if (k == 0) AddWaypoint(c.X, c.Z, c.Name); else ComputeRoute(c.X, c.Z, c.Name, announce: true);
+                });
+            else ComputeRoute(c.X, c.Z, c.Name, announce: true);
+        });
+    }
+
+    // ------------------------------------------------------------------------------- POI --
+
+    record PoiHit(Poi Poi, float Dist, float Ahead, float Right);
+
+    List<PoiHit> NearestPois(int type, int limit)
+    {
+        if (map == null) return new();
+        float x = motion.X, z = motion.Z, b = motion.Bearing;
+        float fx = MathF.Sin(b), fz = -MathF.Cos(b), rx = MathF.Cos(b), rz = MathF.Sin(b);
+        var hits = new List<PoiHit>();
+        foreach (var p in map.Pois)
+        {
+            if (p.Type != type) continue;
+            float dx = p.X - x, dz = p.Z - z;
+            if (dx > 15000 || dx < -15000 || dz > 15000 || dz < -15000) continue;
+            float d = M.Hypot(dx, dz);
+            hits.Add(new PoiHit(p, d, (dx * fx + dz * fz) / MathF.Max(d, 1f), (dx * rx + dz * rz) / MathF.Max(d, 1f)));
+        }
+        return hits.OrderBy(h => h.Ahead < -0.3f ? h.Dist * 2f : h.Dist).Take(limit).ToList(); // things behind you count double
+    }
+
+    static string Direction(PoiHit h) => h.Ahead > 0.5f ? "ahead" : h.Ahead < -0.5f ? "behind" : h.Right > 0 ? "to the right" : "to the left";
+
+    void ShowPoiPicker()
+    {
+        if (map == null) { Toast("Map not loaded yet"); return; }
+        int[] types = { Poi.Fuel, Poi.Parking };
+        Dlg.Pick(this, "Find nearby", types.Select(Poi.Label).ToList(), i => ShowPoiList(types[i]));
+    }
+
+    void ShowPoiList(int type)
+    {
+        if (car == null || !car.HasPosition) { Toast("No car position yet - drive in free roam"); return; }
+        var hits = NearestPois(type, 15);
+        if (hits.Count == 0) { Toast($"No {Poi.Label(type).ToLowerInvariant()} within range"); return; }
+        Dlg.Pick(this, Poi.Label(type) + "s nearby", hits.Select(h => $"{Poi.Label(type)}  –  {Units.Short(h.Dist)} {Direction(h)}").ToList(),
+            i => ComputeRoute(hits[i].Poi.X, hits[i].Poi.Z, Poi.Label(type), announce: true, isPoi: true));
+    }
+
+    void UpdatePlace(long now)
+    {
+        if (now - lastPlaceCheck < 2000 || map == null) return;
+        lastPlaceCheck = now;
+        City? best = null; float bd = 4000f;
+        foreach (var c in map.Cities)
+        {
+            float dx = c.X - motion.X, dz = c.Z - motion.Z;
+            if (dx > bd || dx < -bd || dz > bd || dz < -bd) continue;
+            float d = M.Hypot(dx, dz);
+            if (d < bd) { bd = d; best = c; }
+        }
+        place = best != null ? "Near " + best.Name : "";
+    }
+
+    // -------------------------------------------------------------------------- trip stats --
+
+    void ResetTrip() { tripBase = motion.Travelled; tripDriveMs = 0; tripMaxKmh = 0; }
+
+    void TrackTrip(CarState s, long now)
+    {
+        long dt = Math.Clamp(now - lastTripMs, 0, 2000); lastTripMs = now;
+        if (s.Status != CarStatus.Driving) return;
+        if (s.SpeedKmh > 3f) tripDriveMs += dt;
+        tripMaxKmh = MathF.Max(tripMaxKmh, s.SpeedKmh);
+    }
+}
