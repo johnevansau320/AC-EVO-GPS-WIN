@@ -59,4 +59,20 @@ public class ReleaseFilesTests
         string gradle = Path.Combine(root, "..", "ACEVO-GPS", "android", "app", "build.gradle.kts");
         if (File.Exists(gradle)) Assert.Contains("versionName = \"1.0.0\"", File.ReadAllText(gradle));
     }
+
+    [Fact]
+    public void Top_bar_is_blue()
+    {
+        // the owner's colour #113096 for the turn banner and the "then" box (the map's next-turn marker stays green)
+        string src = File.ReadAllText(Path.Combine(Root(), "src", "AcEvoGps.App", "MainWindow.cs"));
+        Assert.Equal(2, src.Split("Color.FromArgb(240, 0x11, 0x30, 0x96)").Length - 1);
+        Assert.DoesNotContain("240, 18, 92, 58", src);
+    }
+
+    [Fact]
+    public void Status_text_has_a_dark_back_in_both_map_styles()
+    {
+        string src = File.ReadAllText(Path.Combine(Root(), "src", "AcEvoGps.App", "MainWindow.cs"));
+        Assert.Contains("statusText.Background = new SolidColorBrush(Color.FromArgb(153, 20, 24, 32))", src);
+    }
 }

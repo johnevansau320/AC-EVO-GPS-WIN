@@ -51,3 +51,19 @@ test('Settings_are_kept_under_the_acevogps_prefix', () => {
   ls.set('mode', 'SCENIC');
   assert.equal(store.getItem('acevogps.mode'), '"SCENIC"');
 });
+
+test('Top_bar_is_blue', () => {
+  const html = read('index.html');
+  for (const id of ['#banner', '#bThen']) {
+    const rule = html.match(new RegExp(id + ' \\{[^}]*\\}'));
+    assert.ok(rule, id + ' rule');
+    assert.ok(rule[0].includes('background:rgba(17,48,150,.94)'), id + ' is #113096');
+  }
+});
+
+test('Status_text_has_a_dark_back_in_both_map_styles', () => {
+  const html = read('index.html');
+  const rule = html.match(/#status \{[^}]*\}/)[0];
+  assert.ok(rule.includes('background:rgba(20,24,32,.6)'), rule);
+  assert.ok(/#status:empty \{[^}]*display:none/.test(html), 'no empty pill');
+});
