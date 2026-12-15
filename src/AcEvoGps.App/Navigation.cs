@@ -94,6 +94,14 @@ public sealed partial class MainWindow
     readonly GuidanceGate gate = new();
     RacewayDetector? raceway;
 
+    /// <summary>Why there is no car position, for the toasts of actions that need one.</summary>
+    internal static string NoPositionText(CarStatus? st) => st switch
+    {
+        CarStatus.NoCalibration => "No calibration for the game yet, so the car's position is unknown (Trips > Plan a trip works without it)",
+        null or CarStatus.NotRunning => "AC EVO not running - start free roam (Trips > Plan a trip works without the game)",
+        _ => "No car position yet - drive in free roam (Trips > Plan a trip works without the game)",
+    };
+
     internal static string StatusText(CarStatus st, string place) => st switch
     {
         CarStatus.NotRunning => "AC EVO not running",
@@ -213,7 +221,7 @@ public sealed partial class MainWindow
     {
         var r = router; var n = nav; var m = map;
         if (r == null || n == null || m == null) { Toast("Map not loaded yet"); return; }
-        if (car == null || !car.HasPosition) { Toast("No car position yet - drive in free roam (Trips > Plan a trip works without the game)"); return; }
+        if (car == null || !car.HasPosition) { Toast(NoPositionText(car?.Status)); return; }
         if (routing) return;
         routing = true;
         if (!reroute)
@@ -382,7 +390,7 @@ public sealed partial class MainWindow
     void StartSavedTrip(SavedTrip t, bool viaStart = false)
     {
         if (map == null) { Toast("Map not loaded yet"); return; }
-        if (car == null || !car.HasPosition) { Toast("No car position yet - drive in free roam"); return; }
+        if (car == null || !car.HasPosition) { Toast(NoPositionText(car?.Status)); return; }
         if (routing) { Toast("Still planning - try again in a moment"); return; }
         SetRouteMode(RouteMode.ByKey(t.Mode), false);
         waypoints = t.Stops.Select(w => new StopPoint { X = w.X, Z = w.Z, Name = w.Name }).ToList(); resume = null;
@@ -518,7 +526,7 @@ public sealed partial class MainWindow
 
     void ShowPoiList(int type)
     {
-        if (car == null || !car.HasPosition) { Toast("No car position yet - drive in free roam"); return; }
+        if (car == null || !car.HasPosition) { Toast(NoPositionText(car?.Status)); return; }
         var hits = NearestPois(type, 15);
         if (hits.Count == 0) { Toast($"No {Poi.Label(type).ToLowerInvariant()} within range"); return; }
         Dlg.Pick(this, Poi.Label(type) + "s nearby", hits.Select(h => $"{Poi.Label(type)}  –  {Units.Short(h.Dist)} {Direction(h)}").ToList(),

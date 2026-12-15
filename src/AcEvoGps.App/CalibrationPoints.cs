@@ -40,6 +40,27 @@ public sealed class CalibrationPoints
     public void Add(string name, Vec2 game, double lat, double lon)
     {
         points.Add(new Point(name, new[] { game.X, game.Y }, lat, lon));
+        Save();
+    }
+
+    /// <summary>Takes the newest point away (a misplaced one). The next <see cref="Refit"/> fits the rest.</summary>
+    public bool RemoveLast()
+    {
+        if (points.Count == 0) return false;
+        points.RemoveAt(points.Count - 1);
+        Save();
+        return true;
+    }
+
+    /// <summary>Forgets every point and the calibration made from them: the map data's calibration applies again.</summary>
+    public void Reset()
+    {
+        points.Clear();
+        try { File.Delete(PointsPath); File.Delete(CalibrationPath); } catch (IOException) { }
+    }
+
+    void Save()
+    {
         Directory.CreateDirectory(dir);
         File.WriteAllText(PointsPath, JsonSerializer.Serialize(points, Options));
     }
@@ -47,7 +68,7 @@ public sealed class CalibrationPoints
     /// <summary>Fits the points (three or more) and writes calibration.user.json; null with fewer points.</summary>
     public FitResult? Refit(string smVersion, string gameVersion)
     {
-        if (points.Count < 3) return null;
+        if (points.Count < 3) { try { File.Delete(CalibrationPath); } catch (IOException) { } return null; }   // too few: no calibration of the user's
         var used = new HashSet<string>();
         var pairs = points.Select((p, i) =>
         {

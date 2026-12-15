@@ -1,8 +1,8 @@
 namespace AcEvoGps.App;
 
 /// <summary>
-/// Is the car on the Nordschleife (or its pit lanes)? True within 12 m of a raceway line and more than 12 m from any road the router knows,
-/// so a road that runs beside or across the circuit does not count.
+/// Is the car on the Nordschleife (or its pit lanes)? True within 12 m of a raceway line when no road the router knows is as close
+/// (2 m margin): a car on a road beside or across the circuit is on the road, a car on the circuit beside a service road is on the circuit.
 /// </summary>
 public sealed class RacewayDetector
 {
@@ -18,10 +18,20 @@ public sealed class RacewayDetector
         boxes = map.RacewayX.Select((xs, i) => (xs.Min() - NearM, map.RacewayZ[i].Min() - NearM, xs.Max() + NearM, map.RacewayZ[i].Max() + NearM)).ToArray();
     }
 
-    public bool OnRaceway(float x, float z) => NearRaceway(x, z) && router.SnapTo(x, z, null, NearM) == null;
+    public const float RoadMarginM = 2f;
 
-    bool NearRaceway(float x, float z)
+    public bool OnRaceway(float x, float z)
     {
+        float d = RacewayDistance(x, z);
+        if (d > NearM) return false;
+        var road = router.SnapTo(x, z, null, d + RoadMarginM + 0.01f);
+        return road == null || road.Dist > d + RoadMarginM;
+    }
+
+    /// <summary>Distance to the nearest raceway line, or infinity when none is within 12 m.</summary>
+    float RacewayDistance(float x, float z)
+    {
+        float best = float.PositiveInfinity;
         for (int l = 0; l < boxes.Length; l++)
         {
             var b = boxes[l];
@@ -31,9 +41,9 @@ public sealed class RacewayDetector
             {
                 float dx = xs[i + 1] - xs[i], dz = zs[i + 1] - zs[i], l2 = dx * dx + dz * dz;
                 float t = l2 > 1e-6f ? Math.Clamp(((x - xs[i]) * dx + (z - zs[i]) * dz) / l2, 0f, 1f) : 0f;
-                if (M.Hypot(x - (xs[i] + dx * t), z - (zs[i] + dz * t)) <= NearM) return true;
+                best = MathF.Min(best, M.Hypot(x - (xs[i] + dx * t), z - (zs[i] + dz * t)));
             }
         }
-        return false;
+        return best;
     }
 }

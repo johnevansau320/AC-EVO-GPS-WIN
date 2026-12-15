@@ -39,6 +39,7 @@ public sealed class NavState
 public sealed class Navigator
 {
     public const float OffRouteM = 45f;
+    public const long OffRouteAfterMs = 2000;
     public string ArriveWord = "your destination";
 
     readonly MapData map;
@@ -48,7 +49,8 @@ public sealed class Navigator
     public List<Maneuver> Maneuvers { get; private set; } = new();
     List<LaneHint> laneHints = new();
     int[] stage = Array.Empty<int>();
-    int idx, offCount;
+    int idx;
+    long offSince = -1;   // when the car left the route (ms), -1 while on it
     float progress;
 
     public Navigator(MapData map, Router router) { this.map = map; this.router = router; }
@@ -72,7 +74,7 @@ public sealed class Navigator
     {
         route = Array.Empty<int>(); cum = Array.Empty<float>(); secs = Array.Empty<float>();
         Maneuvers = new(); laneHints = new(); stage = Array.Empty<int>();
-        idx = 0; progress = 0f; offCount = 0;
+        idx = 0; progress = 0f; offSince = -1;
     }
 
     /// <summary>remainingM = how much of the first edge was still ahead when the route was computed.</summary>
@@ -92,7 +94,7 @@ public sealed class Navigator
         }
         idx = 0;
         progress = map.ELen[route[0] >> 1] - remainingM;
-        offCount = 0;
+        offSince = -1;
         Maneuvers = BuildManeuvers();
         AssignTowards();
         if (!reroute) memo.Clear();
@@ -472,7 +474,7 @@ public sealed class Navigator
     }
 
     /// <summary>Feed the latest truck position; returns guidance for this instant.</summary>
-    public NavState Update(float x, float z, float speedMps)
+    public NavState Update(float x, float z, float speedMps, long nowMs = -1)
     {
         if (route.Length == 0) return new NavState();
         int bestK = idx; float bestD = float.MaxValue, bestAlong = 0f;
@@ -483,8 +485,9 @@ public sealed class Navigator
             if (score < bestD) { bestD = score; bestK = k; bestAlong = p.Along; }
         }
         float rawDist = Project(route[bestK], x, z).Dist;
-        if (rawDist > OffRouteM) offCount++; else offCount = 0;
-        bool offRoute = offCount >= 8;
+        long now = nowMs >= 0 ? nowMs : Environment.TickCount64;
+        if (rawDist <= OffRouteM) offSince = -1; else if (offSince < 0) offSince = now;
+        bool offRoute = offSince >= 0 && now - offSince >= OffRouteAfterMs;   // by time: the game is read 20 times a second
         if (rawDist <= OffRouteM)
         {
             idx = bestK;

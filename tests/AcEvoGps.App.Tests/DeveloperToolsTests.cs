@@ -118,6 +118,49 @@ public class DeveloperToolsTests : IDisposable
     }
 
     [Fact]
+    public void Removing_a_point_refits_or_drops_the_user_calibration()
+    {
+        var pts = new CalibrationPoints(_dir);
+        foreach (var (name, gx, gz) in new[] { ("A", -1500.0, 800.0), ("B", 2200.0, 1300.0), ("C", 300.0, -2600.0) })
+        {
+            var p = KnownPoint(gx, gz);
+            pts.Add(name, p.Game, p.Lat, p.Lon);
+        }
+        var bad = KnownPoint(5000, 5000);
+        pts.Add("Wrong", bad.Game, bad.Lat + 0.01, bad.Lon);   // placed about 1.1 km off
+        Assert.True(pts.Refit("1.0", "0.10")!.RmsM > 100);
+
+        Assert.True(pts.RemoveLast());
+        var fit = pts.Refit("1.0", "0.10");
+        Assert.NotNull(fit);
+        Assert.True(fit!.RmsM < 0.01);
+        Assert.Equal(3, new CalibrationPoints(_dir).Count);
+
+        Assert.True(pts.RemoveLast());
+        Assert.Null(pts.Refit("1.0", "0.10"));
+        Assert.False(File.Exists(new MapStore(_dir).UserCalibrationPath));   // under three points the user calibration goes away
+    }
+
+    [Fact]
+    public void Reset_returns_to_the_map_data_calibration()
+    {
+        var pts = new CalibrationPoints(_dir);
+        foreach (var (gx, gz) in new[] { (-1500.0, 800.0), (2200.0, 1300.0), (300.0, -2600.0) })
+        {
+            var p = KnownPoint(gx, gz);
+            pts.Add("P", p.Game, p.Lat, p.Lon);
+        }
+        pts.Refit("1.0", "0.10");
+
+        pts.Reset();
+
+        Assert.Equal(0, pts.Count);
+        Assert.Equal(0, new CalibrationPoints(_dir).Count);
+        Assert.Null(new MapStore(_dir).ActiveCalibration());   // no package here: nothing left
+        Assert.False(pts.RemoveLast());
+    }
+
+    [Fact]
     public void Two_points_do_not_refit()
     {
         var pts = new CalibrationPoints(_dir);

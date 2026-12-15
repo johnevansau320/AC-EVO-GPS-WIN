@@ -147,6 +147,35 @@ public class GuidanceTests
     }
 
     [Fact]
+    public void Raceway_detector_holds_beside_a_close_service_road()
+    {
+        // the real map has service roads 5-10 m beside the circuit for up to 300 m (final review, Important 1)
+        var m = MapWithTowns(new OsmBuilder()
+            .Node(1, -1000, 0).Node(2, 1000, 0).Node(3, -150, 8).Node(4, 150, 8).Node(5, 150, 400)
+            .WayWithId(71, new long[] { 1, 2 }, "highway", "raceway", "name", "Nordschleife")
+            .WayWithId(72, new long[] { 3, 4, 5 }, "highway", "service"));
+        var det = new RacewayDetector(m, new Router(m));
+
+        for (float x = -140; x <= 140; x += 20)
+        {
+            Assert.True(det.OnRaceway(x, 0), $"on the circuit at x = {x}");     // the circuit, 8 m from the service road
+            Assert.False(det.OnRaceway(x, -8), $"on the service road at x = {x}");
+        }
+    }
+
+    [Fact]
+    public void Off_route_needs_two_seconds_away_from_the_route()
+    {
+        var nav = Follow(TJunction(), 0, 500, North, -3000, 0);
+        nav.Update(0, 500, 15f, 0);
+
+        // 100 m east of the road, read 20 times a second
+        for (long t = 50; t <= 1500; t += 50) Assert.False(nav.Update(100, 450, 15f, t).OffRoute, $"off route already at {t} ms");
+        Assert.True(nav.Update(100, 450, 15f, 2100).OffRoute);
+        Assert.False(nav.Update(0, 450, 15f, 2150).OffRoute);   // back on the road
+    }
+
+    [Fact]
     public void Raceway_detector_on_circuit_not_on_parallel_road()
     {
         // a raceway along x from -1000 to 1000 at north 30; a road parallel at north 0; a road crossing both at x = 500

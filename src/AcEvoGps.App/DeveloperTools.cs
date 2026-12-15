@@ -38,9 +38,32 @@ public partial class MainWindow
         CalPoints.Add("Point " + (CalPoints.Count + 1), new Vec2(snap.Position.X, snap.Position.Z), lat, lon);
         var fit = CalPoints.Refit(snap.SmVersion, snap.GameVersion);
         if (fit == null) { Toast($"Calibration point {CalPoints.Count} saved: {3 - CalPoints.Count} more needed"); return; }
+        ApplyCalibration();
+        // the newest point's own error shows a misplaced click at once (Settings > Developer tools > Remove last point)
+        double res = fit.Residuals.Count > 0 ? fit.Residuals[^1].ResidualM : 0;
+        Toast(CalibrationText() + $" - this point is {res.ToString("0.0", CultureInfo.InvariantCulture)} m off");
+    }
+
+    void ApplyCalibration()
+    {
         activeCal = mapStore.ActiveCalibration();   // the telemetry thread converts with it from the next read on
         RefreshTraces();
-        Toast(CalibrationText());
+    }
+
+    void RemoveLastCalibrationPoint()
+    {
+        if (!CalPoints.RemoveLast()) { Toast("No calibration points to remove"); return; }
+        var snap = telemetry.Latest;
+        CalPoints.Refit(snap?.SmVersion ?? "", snap?.GameVersion ?? "");
+        ApplyCalibration();
+        Toast($"Point removed ({CalPoints.Count} left). " + CalibrationText());
+    }
+
+    void ResetCalibration()
+    {
+        CalPoints.Reset();
+        ApplyCalibration();
+        Toast("Your calibration points are deleted. " + CalibrationText());
     }
 
     string CalibrationText()

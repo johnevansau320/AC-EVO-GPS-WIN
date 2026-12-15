@@ -16,6 +16,16 @@ public class CarTelemetryTests
         new(1, status, EvoSession.Unknown, new Vec3(x, 312.5f, z), hasPosition, headingRad, new Vec3(0, 0, 0), 87.5f,
             "1.0", "0.10", track, config, 0, 0);
 
+    [Theory]
+    [InlineData(CarStatus.NoCalibration, "No calibration")]
+    [InlineData(CarStatus.NotRunning, "AC EVO not running")]
+    [InlineData(CarStatus.InMenus, "drive in free roam")]
+    [InlineData(CarStatus.NotFreeRoam, "drive in free roam")]
+    public void No_position_message_names_the_cause(CarStatus status, string expected)
+    {
+        Assert.Contains(expected, MainWindow.NoPositionText(status));
+    }
+
     [Fact]
     public void Driving_maps_position_through_calibration()
     {

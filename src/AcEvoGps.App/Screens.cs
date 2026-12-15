@@ -249,7 +249,15 @@ public sealed partial class MainWindow
         devPanel.Children.Add(recBtn);
         var traces = new CheckBox { Content = "Show driven traces on the map", IsChecked = cfg.ShowTraces, Foreground = Brushes.White, Margin = new Thickness(0, 8, 0, 0) };
         devPanel.Children.Add(traces);
-        devPanel.Children.Add(new TextBlock { Text = CalibrationText(), Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
+        var calText = new TextBlock { Text = CalibrationText(), Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+        devPanel.Children.Add(calText);
+        var calRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        var calUndo = Ui.Button("Remove last calibration point", double.NaN, 32); calUndo.Padding = new Thickness(12, 0, 12, 0);
+        var calReset = Ui.Button("Use the map data's calibration (delete mine)", double.NaN, 32); calReset.Padding = new Thickness(12, 0, 12, 0); calReset.Margin = new Thickness(8, 0, 0, 0);
+        calUndo.Click += (_, _) => { RemoveLastCalibrationPoint(); calText.Text = CalibrationText(); };
+        calReset.Click += (_, _) => { ResetCalibration(); calText.Text = CalibrationText(); };
+        calRow.Children.Add(calUndo); calRow.Children.Add(calReset);
+        devPanel.Children.Add(calRow);
         devPanel.Visibility = dev.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         dev.Click += (_, _) => devPanel.Visibility = dev.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         sp.Children.Add(devPanel);
