@@ -45,6 +45,20 @@ RacewayDetector.NEAR_M = 12;
 RacewayDetector.ROAD_MARGIN_M = 2;
 
 /**
+ * What to do with the PC's /api/shared answer (its trip is mirrored one way, PC to this app). lastRev: the rev acted on last (null at first);
+ * mirrored: {x, z} of the destination taken from the PC, or null when the trip here is this app's own (or there is none).
+ * null: nothing changed. kind 'start': a new PC trip (announced); 'update': same destination, its stops or mode changed (quiet reroute);
+ * 'clear': the PC ended the trip that was mirrored; 'none': the PC has no trip and the trip here is this app's own, so it stays.
+ */
+function sharedAction(shared, lastRev, mirrored) {
+  if (!shared || typeof shared.rev !== 'string' || shared.rev === lastRev) return null;
+  const t = shared.trip;
+  if (!t || !t.dest) return { kind: mirrored ? 'clear' : 'none' };
+  const same = !!mirrored && Math.hypot(mirrored.x - t.dest.x, mirrored.z - t.dest.z) < 1;
+  return { kind: same ? 'update' : 'start', trip: t };
+}
+
+/**
  * Decides whether route guidance runs: 'guide', or 'hold' (the route stays, no prompts, no off-route counting) while the game is not giving a
  * driving position, or 'onRaceway' while the car is on the Nordschleife and for 3 s after it leaves, so a lap is never treated as being off route.
  */

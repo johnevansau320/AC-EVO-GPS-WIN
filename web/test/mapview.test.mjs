@@ -211,3 +211,12 @@ test('Map_stays_tilted_while_following_the_car_at_any_speed', async () => {
   mv.planMode = false; mv.free = true; mv.tilt = mv.tiltMax; mv.lastT = performance.now() - 100; frame();
   assert.ok(mv.tilt < mv.tiltMax, 'looking around: back to flat');
 });
+
+test('Marked_roads_get_a_sign', async () => {
+  const { mv, frame } = await view();
+  mv.hasFix = true; mv.truckX = 0; mv.truckZ = 0; mv.bearing = 0;
+  mv.marks = [{ x: 0, z: -50, kind: 0 }, { x: 30, z: -50, kind: 1 }];
+  const log = frame();
+  assert.ok(log.some((c) => c.op === 'fill' && c.fill === 'rgb(211,47,47)'), 'red no-entry sign for a road not drivable in the game');
+  assert.ok(log.some((c) => c.op === 'fill' && c.fill === 'rgb(255,160,0)'), 'amber sign for an avoided road');
+});

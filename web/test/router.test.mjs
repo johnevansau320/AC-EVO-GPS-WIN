@@ -66,3 +66,11 @@ test('Lat_lon_matches_the_windows_app', async () => {
     assert.ok(Math.abs(lat - p.lat) <= 1e-7 && Math.abs(lon - p.lon) <= 1e-7, `${p.x},${p.z}: ${lat},${lon} vs ${p.lat},${p.lon}`);
   }
 });
+
+test('Lat_lon_converts_back_to_the_map_frame', async () => {
+  const g = await fixtureMap(['router.js'], ['frameToLatLon', 'latLonToFrame']);
+  for (const p of expect.latLon) {
+    const [x, z] = g.latLonToFrame(g.map.frame, p.lat, p.lon);
+    assert.ok(Math.abs(x - p.x) < 0.01 && Math.abs(z - p.z) < 0.01, `${p.lat},${p.lon}: ${x},${z} vs ${p.x},${p.z}`);
+  }
+});

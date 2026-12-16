@@ -413,6 +413,27 @@ public sealed partial class MainWindow
 
     UserNotDrivable? notDrivable;
 
+    // ------------------------------------------------------------------ shared with the tablet --
+    string sharedJson = SharedState.Json(null, Array.Empty<(long, double, double)>(), Array.Empty<(float, float)>());
+
+    /// <summary>
+    /// Every 500 ms on the UI thread: the trip and marked roads for /api/shared (the tablet and web app mirror the trip and avoid the roads),
+    /// and the signs on the marked roads.
+    /// </summary>
+    void RefreshShared()
+    {
+        var m = map;
+        var nd = m == null || notDrivable == null ? new List<(long, double, double)>()
+            : notDrivable.Entries.Select(e => { var p = m.Frame.ToMap(e.Lat, e.Lon); return (e.WayId, p.X, p.Y); }).ToList();
+        var av = cfg.Avoid.Select(a => (a.X, a.Z)).ToList();
+        var trip = hasDest
+            ? new SharedTrip(new StopPoint { X = destX, Z = destZ, Name = destName }, waypoints.Select(w => new StopPoint { X = w.X, Z = w.Z, Name = w.Name }).ToList(), routeMode.Key)
+            : null;
+        Volatile.Write(ref sharedJson, SharedState.Json(trip, nd, av));
+        var marks = nd.Select(n => ((float)n.Item2, (float)n.Item3, (byte)0)).Concat(av.Select(a => (a.X, a.Z, (byte)1))).ToList();
+        if (!marks.SequenceEqual(mapView.Marks)) { mapView.Marks = marks; mapView.InvalidateVisual(); }
+    }
+
     /// <summary>The road at (x, z) cannot be driven in the game (a gate, a closed track, a road the game lacks): never route on it again.</summary>
     void MarkNotDrivable(float x, float z)
     {

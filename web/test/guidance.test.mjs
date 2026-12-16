@@ -52,3 +52,15 @@ test('On_the_nordschleife_the_route_is_held', async () => {
   assert.notEqual(run(g, "$('status').textContent"), 'On the Nordschleife');
   assert.deepEqual(said, ['navTick'], 'guidance runs again');
 });
+
+test('Shared_trip_from_the_pc_is_started_updated_or_ended', async () => {
+  const g = await fixtureMap(['guidance.js'], ['sharedAction']);
+  const trip = (x) => ({ dest: { x, z: 0, name: 'D' }, stops: [], mode: 'FASTEST' });
+  assert.equal(g.sharedAction(null, null, null), null, 'no answer');
+  assert.equal(g.sharedAction({ rev: 'a', trip: trip(5) }, 'a', null), null, 'nothing changed');
+  assert.equal(g.sharedAction({ rev: 'a', trip: trip(5) }, null, null).kind, 'start', 'first answer with a trip');
+  assert.equal(g.sharedAction({ rev: 'b', trip: trip(5) }, 'a', { x: 5, z: 0 }).kind, 'update', 'same destination: stops or mode changed');
+  assert.equal(g.sharedAction({ rev: 'b', trip: trip(9) }, 'a', { x: 5, z: 0 }).kind, 'start', 'new destination');
+  assert.equal(g.sharedAction({ rev: 'b', trip: null }, 'a', { x: 5, z: 0 }).kind, 'clear', 'the PC ended the mirrored trip');
+  assert.equal(g.sharedAction({ rev: 'b', trip: null }, 'a', null).kind, 'none', 'the tablet\'s own trip stays');
+});

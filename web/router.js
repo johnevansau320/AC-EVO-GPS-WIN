@@ -309,11 +309,26 @@ const UTM32 = (() => {
   const A0 = 6378137.0, F = 1 / 298.257223563, n = F / (2 - F);
   const A = A0 / (1 + n) * (1 + n * n / 4 + Math.pow(n, 4) / 64);
   return {
-    K0: 0.9996, E0: 500000.0, LON0: 9.0 * Math.PI / 180, A,
+    K0: 0.9996, E0: 500000.0, LON0: 9.0 * Math.PI / 180, A, n,
     beta: [n / 2 - 2 * n * n / 3 + 37 * n * n * n / 96, n * n / 48 + n * n * n / 15, 17 * n * n * n / 480],
     delta: [2 * n - 2 * n * n / 3 - 2 * n * n * n, 7 * n * n / 3 - 8 * n * n * n / 5, 56 * n * n * n / 15],
   };
 })();
+/** [x, z] in the frame {e0, n0} of a latitude/longitude in degrees (Krüger's forward series; the inverse of frameToLatLon). */
+function latLonToFrame(frame, lat, lon) {
+  const U = UTM32, n = UTM32.n;
+  const alpha = [n / 2 - 2 * n * n / 3 + 5 * n * n * n / 16, 13 * n * n / 48 - 3 * n * n * n / 5, 61 * n * n * n / 240];
+  const c = 2 * Math.sqrt(n) / (1 + n);
+  const phi = lat * Math.PI / 180, dl = lon * Math.PI / 180 - U.LON0, s = Math.sin(phi);
+  const t = Math.sinh(Math.atanh(s) - c * Math.atanh(c * s));
+  const xi = Math.atan2(t, Math.cos(dl)), eta = Math.atanh(Math.sin(dl) / Math.sqrt(1 + t * t));
+  let e = eta, nn = xi;
+  for (let j = 1; j <= 3; j++) {
+    e += alpha[j - 1] * Math.cos(2 * j * xi) * Math.sinh(2 * j * eta);
+    nn += alpha[j - 1] * Math.sin(2 * j * xi) * Math.cosh(2 * j * eta);
+  }
+  return [U.E0 + U.K0 * U.A * e - frame.e0, frame.n0 - U.K0 * U.A * nn];
+}
 /** [lat, lon] in degrees of map point (x, z) in the frame {e0, n0}. */
 function frameToLatLon(frame, x, z) {
   const U = UTM32, E = x + frame.e0, N = frame.n0 - z;

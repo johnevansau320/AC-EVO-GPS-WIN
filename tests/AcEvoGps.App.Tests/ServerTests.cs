@@ -54,7 +54,7 @@ public class ServerTests : IDisposable
         Assert.Equal(paused, g.GetProperty("paused").GetBoolean());
     }
 
-    static int FreePort()
+    internal static int FreePort()
     {
         var l = new TcpListener(IPAddress.Loopback, 0);
         l.Start();

@@ -122,3 +122,39 @@ test('Map_style_setting_is_saved_and_applied', async () => {
   const g2 = load(indexScripts(), [], { localStorage: store, setTimeout: () => 0 });
   assert.equal(run(g2, 'mapView.style'), 'osm', 'an unknown stored style reads as osm');
 });
+
+test('Trip_planned_on_the_pc_is_mirrored', async () => {
+  let shared = null;
+  const intervals = [];
+  const fetch = async (url) => {
+    if (url === '/info') return new Response(JSON.stringify({ name: 'acevo-gps', mapVersion: '2026.12.16-1' }), { headers: { 'Content-Type': 'application/json' } });
+    if (url === '/map.bin') return new Response(bin, { headers: { 'Content-Length': String(bin.length) } });
+    if (url === '/api/shared') return shared ? new Response(JSON.stringify(shared), { headers: { 'Content-Type': 'application/json' } }) : new Response('{}', { status: 503 });
+    return new Response('{}', { status: 503 });
+  };
+  const g = load(indexScripts(), [], { fetch, setTimeout: (f, ms) => (ms <= 50 ? setTimeout(f, 0) : 0), setInterval: (f, ms) => intervals.push({ f, ms }) });
+  const routes = [];
+  g.__ctx.__r = routes;
+  await until(() => run(g, '!!map'), 'the map');
+  run(g, 'toast = () => {}; car = { hasPosition: true, status: "driving" }; motion.haveFix = true; computeRoute = (x, z, name, o) => { __r.push([x, z, name, o]); hasDest = true; destX = x; destZ = z; destName = name; }');
+  const poll = intervals.find((i) => i.ms === 2000);
+  assert.ok(poll, 'the PC is asked every 2 s');
+
+  shared = { rev: 'a', trip: { dest: { x: -3000, z: 0, name: 'Adenau' }, stops: [{ x: 10, z: 20, name: 'Fuel' }], mode: 'SCENIC' }, notDrivable: [{ wayId: 77, x: 1, z: 2 }], avoid: [{ x: 3, z: 4 }] };
+  await poll.f();
+  assert.deepEqual(JSON.parse(JSON.stringify(routes)), [[-3000, 0, 'Adenau', { announce: true, keepStops: true }]], 'the PC trip is started');
+  assert.deepEqual(JSON.parse(run(g, 'JSON.stringify(waypoints)')), [{ x: 10, z: 20, name: 'Fuel' }]);
+  assert.equal(run(g, 'routeMode.key'), 'SCENIC', 'with the PC\'s route mode');
+  assert.deepEqual(JSON.parse(run(g, 'JSON.stringify(mapView.marks)')), [{ x: 1, z: 2, kind: 0 }, { x: 3, z: 4, kind: 1 }], 'the PC\'s marked roads are signed');
+
+  await poll.f();
+  assert.equal(routes.length, 1, 'nothing changed: nothing done');
+
+  shared = { ...shared, rev: 'b', trip: { ...shared.trip, stops: [] } };
+  await poll.f();
+  assert.deepEqual(JSON.parse(JSON.stringify(routes[1])), [-3000, 0, 'Adenau', { reroute: true }], 'waypoint reached on the PC: quietly rerouted');
+
+  shared = { ...shared, rev: 'c', trip: null };
+  await poll.f();
+  assert.equal(run(g, 'hasDest'), false, 'the trip ended on the PC: ended here too');
+});

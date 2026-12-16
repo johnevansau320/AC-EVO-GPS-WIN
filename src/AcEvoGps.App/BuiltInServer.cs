@@ -16,14 +16,15 @@ public sealed class BuiltInServer : IDisposable
     readonly Func<InstalledMap?> map;
     readonly Action<string> say;
     readonly Func<string?> updateJson;   // is a newer Windows app available (for the phone / browser version)
+    readonly Func<string>? shared;       // the PC's trip and marked roads (SharedState), mirrored by the phone / browser version
     TcpListener? listener;
     readonly CancellationTokenSource stop = new();
     public string? Problem { get; private set; }
     public int Port { get; private set; }
 
-    public BuiltInServer(AppSettings cfg, Func<CarState?> car, Func<InstalledMap?> map, Action<string> say, Func<string?> updateJson)
+    public BuiltInServer(AppSettings cfg, Func<CarState?> car, Func<InstalledMap?> map, Action<string> say, Func<string?> updateJson, Func<string>? shared = null)
     {
-        this.cfg = cfg; this.car = car; this.map = map; this.say = say; this.updateJson = updateJson;
+        this.cfg = cfg; this.car = car; this.map = map; this.say = say; this.updateJson = updateJson; this.shared = shared;
     }
 
     public bool Start()
@@ -150,6 +151,13 @@ public sealed class BuiltInServer : IDisposable
                         await SendFile(s, m.MapPath);
                         return;
                     }
+                case "/api/shared":
+                    {
+                        string? j = shared?.Invoke();
+                        if (j == null) await Json(s, 503, "{\"error\":\"no data\"}");
+                        else await Json(s, 200, j);
+                        return;
+                    }
                 case "/api/telemetry":
                     {
                         var c = car();
@@ -162,7 +170,7 @@ public sealed class BuiltInServer : IDisposable
             string name = path == "/" ? "index.html" : path.TrimStart('/');
             if (name.Contains('/') || name.Contains('\\') || name.StartsWith('.')) { await Reply(s, 404, "text/plain", Encoding.ASCII.GetBytes("not found")); return; }
             using var res = typeof(BuiltInServer).Assembly.GetManifestResourceStream("web/" + name);
-            if (res == null) { await Reply(s, 404, "text/plain", Encoding.ASCII.GetBytes("AC EVO GPS. Endpoints: /info, /map.bin, /api/telemetry, /say, /update, / (web app)")); return; }
+            if (res == null) { await Reply(s, 404, "text/plain", Encoding.ASCII.GetBytes("AC EVO GPS. Endpoints: /info, /map.bin, /api/telemetry, /api/shared, /say, /update, / (web app)")); return; }
             using var ms = new MemoryStream();
             res.CopyTo(ms);
             await Reply(s, 200, Mime(name), ms.ToArray());

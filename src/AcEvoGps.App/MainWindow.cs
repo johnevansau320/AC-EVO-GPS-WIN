@@ -100,7 +100,7 @@ public sealed partial class MainWindow : Window
         mapView.PointRequested += OnPointRequested;
         toastTimer.Tick += (_, _) => { toastTimer.Stop(); toastBox.Visibility = Visibility.Collapsed; };
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); PersistWindow(); };
-        tripTimer.Tick += (_, _) => { if (tripOpen) UpdateTrip(); };
+        tripTimer.Tick += (_, _) => { if (tripOpen) UpdateTrip(); RefreshShared(); };
         LocationChanged += (_, _) => { saveTimer.Stop(); saveTimer.Start(); };
         SizeChanged += (_, _) => { saveTimer.Stop(); saveTimer.Start(); };
         StateChanged += (_, _) => { saveTimer.Stop(); saveTimer.Start(); };
@@ -437,7 +437,7 @@ public sealed partial class MainWindow : Window
         statusText.Text = "AC EVO not running"; statusText.Background = MainWindow.StatusBack(statusText.Text);
         if (cfg.ServerEnabled)
         {
-            server = new BuiltInServer(cfg, () => Volatile.Read(ref car), () => mapStore.Current(), voice.SayAlways, UpdateJson);
+            server = new BuiltInServer(cfg, () => Volatile.Read(ref car), () => mapStore.Current(), voice.SayAlways, UpdateJson, () => Volatile.Read(ref sharedJson));
             if (!server.Start()) { Toast(server.Problem ?? "The built-in server could not start"); server.Dispose(); server = null; }
         }
         CompositionTarget.Rendering += OnFrame;

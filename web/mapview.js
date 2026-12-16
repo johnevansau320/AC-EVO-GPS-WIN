@@ -116,6 +116,7 @@ class MapView {
     this.flagLink = false; // the flag stands beyond the end of the mapped roads (a drop-off spot in a yard): a dashed line joins them
     this.routePts = new Float32Array(0); this.routeEdgePt = new Int32Array(0); this.routeIdx = 0; this.routeLift = new Uint8Array(0); this.planLift = new Uint8Array(0);
     this.stops = []; // [{x,z}]
+    this.marks = []; // signs on marked roads: [{x, z, kind}], kind 0 = not drivable in the game (red no-entry), 1 = avoided (amber '!')
     this.nextManeuver = null;
     this.onLongPress = null; this.onFreeChanged = null;
     this.userZoom = 1;
@@ -569,6 +570,18 @@ class MapView {
         c.strokeStyle = '#fff'; c.lineWidth = 3; c.stroke();
         c.fillStyle = '#fff'; c.font = 'bold 22px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(pin.label, q[0], q[1] + 1); c.textBaseline = 'alphabetic';
       }
+    }
+    // signs on marked roads
+    for (const mk of this.marks) {
+      const q = proj(mk.x, mk.z);
+      if (!visible(q, 40, 40)) continue;
+      at(q[0], q[1], fs(q[2]), () => {
+        const r = 14;
+        c.fillStyle = mk.kind === 0 ? 'rgb(211,47,47)' : 'rgb(255,160,0)'; c.beginPath(); c.arc(q[0], q[1], r, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = '#fff'; c.lineWidth = 3; c.stroke();
+        if (mk.kind === 0) { c.fillStyle = '#fff'; c.fillRect(q[0] - 9, q[1] - 2.5, 18, 5); }
+        else { c.fillStyle = '#000'; c.font = 'bold 18px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', q[0], q[1] + 1); c.textBaseline = 'alphabetic'; }
+      });
     }
     // waypoints
     (this.planMode ? [] : this.stops).forEach((sp, i) => {

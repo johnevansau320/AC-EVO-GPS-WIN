@@ -24,6 +24,12 @@ public sealed class MapControl : FrameworkElement
     public byte[] RouteLift = Array.Empty<byte>();    // per route point: height above the road it crosses (0.5 m units)
     public int RouteIdx;
     public List<(float X, float Z)> Stops = new();
+    /// <summary>Signs on marked roads: kind 0 = not drivable in the game (red no-entry), 1 = avoided (amber "!").</summary>
+    public IReadOnlyList<(float X, float Z, byte Kind)> Marks = Array.Empty<(float, float, byte)>();
+    public static readonly Color NoEntryRed = Color.FromRgb(211, 47, 47), AvoidAmber = Color.FromRgb(255, 160, 0);
+    static readonly Brush NoEntryBrush = F(NoEntryRed), AvoidBrush = F(AvoidAmber);
+    static readonly Pen SignEdge = FreezePen(new Pen(Brushes.White, 3));
+    static Pen FreezePen(Pen p) { p.Freeze(); return p; }
     public Maneuver? NextManeuver;
     public HashSet<int> ShowPoiTypes = new() { Poi.Fuel, Poi.Parking };
     /// <summary>The zoom the map opens at and returns to on a double-click: four + button steps (x1.3 each) in from the old default of 1.</summary>
@@ -56,7 +62,7 @@ public sealed class MapControl : FrameworkElement
     public double BottomInset;   // height of the window's bar over the bottom of the map
     public IReadOnlyList<IReadOnlyList<(float X, float Z)>> Traces = Array.Empty<IReadOnlyList<(float X, float Z)>>();   // recorded drives (developer tools)
     static readonly Pen TracePen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(110, 255, 170, 60)), 2) { LineJoin = PenLineJoin.Round });
-    static readonly Pen PoiEdge = new(new SolidColorBrush(Color.FromArgb(235, 255, 255, 255)), 2.2);
+    static readonly Pen PoiEdge = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(235, 255, 255, 255)), 2.2));
     static readonly Brush PoiShadow = F(Color.FromArgb(90, 0, 0, 0));
 
     void DrawPoi(DrawingContext dc, int type, double x, double y, double r)
@@ -791,6 +797,25 @@ public sealed class MapControl : FrameworkElement
                 dc.DrawEllipse(new SolidColorBrush(pc), new Pen(Brushes.White, 3), new Point(p.X, p.Y), 20, 20);
                 Center(dc, pl, p.X, p.Y, 22, Brushes.White, true);
             }
+        foreach (var mk in Marks)
+        {
+            var p = P(mk.X, mk.Z);
+            if ((tilted && p.Sc < 0.3) || p.X < -40 || p.X > W + 40 || p.Y < -40 || p.Y > H + 40) continue;
+            Scaled(p.X, p.Y, Fs(p.Sc), () =>
+            {
+                const double r = 16;
+                if (mk.Kind == 0)
+                {
+                    dc.DrawEllipse(NoEntryBrush, SignEdge, new Point(p.X, p.Y), r, r);
+                    dc.DrawRectangle(Brushes.White, null, new Rect(p.X - 10, p.Y - 3, 20, 6));
+                }
+                else
+                {
+                    dc.DrawEllipse(AvoidBrush, SignEdge, new Point(p.X, p.Y), r, r);
+                    Center(dc, "!", p.X, p.Y, 20, Brushes.Black, true);
+                }
+            });
+        }
         for (int i = 0; !PlanMode && i < Stops.Count; i++)
         {
             var p = P(Stops[i].X, Stops[i].Z);

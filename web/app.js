@@ -33,6 +33,8 @@ let afterM = 0, afterS = 0, startLabel = 'Start';
 let avoidPoints = ls.get('avoid', []);
 // roads the user marked as not drivable in the game: the camelCase shape of the Windows app's NotDrivable.Entry, so the lists can be merged
 let notDrivable = (() => { const l = ls.get('notDrivable', []); return Array.isArray(l) ? l.filter((e) => e && Number.isFinite(e.wayId)) : []; })();
+// the PC's trip and marked roads (/api/shared): its trip is mirrored here, its marked roads are avoided and signed as well as this app's own
+let sharedRev = null, mirrored = null, sharedNotDrivable = [], sharedAvoid = [];
 let routeRemainingM = -1, routeEtaS = -1, paceRatio = 1, lastPaceMs = 0, lastNextText = '';
 let pendingReroute = false;   // a reroute that could not run (no driving position, or a map reload): done once guidance runs again
 let routing = false, lastReroute = 0, place = '', lastPlaceCheck = 0;
@@ -203,9 +205,7 @@ setInterval(checkMapVersion, 60000);   // the Windows app may install a newer ma
 function useMap(m) {
   const rt = new Router(m);
   rt.mode = routeMode;
-  rt.setAvoid(avoidPoints);
-  rt.setBlockedWays(notDrivable.map((e) => e.wayId));
-  map = m; router = rt; nav = new Navigator(m, rt); search = new PlaceSearch(m); raceway = new RacewayDetector(m, rt);
+  map = m; router = rt; applyBlocks(); nav = new Navigator(m, rt); search = new PlaceSearch(m); raceway = new RacewayDetector(m, rt);
   if (hasDest) pendingReroute = true;   // the old route's edges mean nothing on this map: route again to the same place
   mapView.map = m;
   const ns = m.nordschleife;   // until the car has a position, show the map around the Nürburgring
@@ -342,7 +342,7 @@ function rerouteIfNeeded() {
 function rerouteForModeChange() { if (hasDest && nav && nav.active && !routing) computeRoute(destX, destZ, destName, { reroute: true }); }
 
 function cancelRoute() {
-  resume = null; destIsPoi = false; mapView.flagOn = false; waypoints = []; afterM = 0; afterS = 0; syncStops();
+  mirrored = null; resume = null; destIsPoi = false; mapView.flagOn = false; waypoints = []; afterM = 0; afterS = 0; syncStops();
   if (nav) nav.clear();
   routeEtaS = -1; routeRemainingM = -1; lastNextText = ''; paceRatio = 1; hasDest = false;
   mapView.routePts = new Float32Array(0); mapView.routeEdgePt = new Int32Array(0); mapView.nextManeuver = null;
@@ -363,6 +363,7 @@ function computeRoute(x, z, name, opts = {}) {
   routing = true;
   if (opts.reroute) pendingReroute = false;
   if (!opts.reroute) {
+    mirrored = null;   // a trip started here is this app's own (a PC trip being mirrored sets it again after this)
     if (opts.isPoi) {
       if (hasDest && !destIsPoi) resume = { x: destX, z: destZ, name: destName, stops: waypoints.slice() };
       waypoints = [];
@@ -517,7 +518,7 @@ function startSavedTrip(t, viaStart = false) {
 // ----------------------------------------------------------------------- avoid / long-press --
 function avoidRoadAt(x, z) {
   avoidPoints.push({ x, z }); ls.set('avoid', avoidPoints);
-  if (router) router.setAvoid(avoidPoints);
+  applyBlocks();
   toast('Avoiding the road here (' + avoidPoints.length + ' avoided in total)');
   voice.say('Avoiding that road'); rerouteForModeChange();
 }
@@ -533,14 +534,14 @@ function markNotDrivable(x, z) {
     notDrivable.push({ wayId, lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6, note: text || '' });
     ls.set('notDrivable', notDrivable);
   }
-  r.setBlockedWays(notDrivable.map((n) => n.wayId));
+  applyBlocks();
   toast('Marked as not drivable: ' + (text || 'this road') + ' (' + notDrivable.length + ' in total)');
   voice.say('Marked as not drivable');
   rerouteForModeChange();
 }
 function clearNotDrivable() {
   notDrivable = []; ls.set('notDrivable', []);
-  if (router) router.setBlockedWays([]);
+  applyBlocks();
   toast('Not drivable roads cleared'); rerouteForModeChange();
 }
 function exportNotDrivable() {
@@ -548,7 +549,7 @@ function exportNotDrivable() {
   downloadText('not-drivable.json', JSON.stringify(notDrivable, null, 2));
   toast('Exported ' + notDrivable.length + ' roads');
 }
-function clearAvoid() { avoidPoints = []; ls.set('avoid', []); if (router) router.setAvoid([]); toast('Avoided roads cleared'); rerouteForModeChange(); }
+function clearAvoid() { avoidPoints = []; ls.set('avoid', []); applyBlocks(); toast('Avoided roads cleared'); rerouteForModeChange(); }
 mapView.onLongPress = (x, z) => {
   if (mapView.planMode) { planPointMenu(x, z); return; }
   const canStop = hasDest && nav && nav.active;
@@ -682,6 +683,49 @@ function updateTrip() {
   el.innerHTML = html;
   const rb = $('tripReset'); if (rb) rb.onclick = () => { resetDrive(); updateTrip(); };
 }
+
+/** The router avoids this app's marked roads and the PC's; the map signs them all. */
+function applyBlocks() {
+  if (router) {
+    router.setAvoid(avoidPoints.concat(sharedAvoid));
+    router.setBlockedWays([...new Set(notDrivable.map((e) => e.wayId).concat(sharedNotDrivable.map((e) => e.wayId)))]);
+  }
+  const own = map ? notDrivable.filter((e) => Number.isFinite(e.lat) && Number.isFinite(e.lon)).map((e) => { const [x, z] = latLonToFrame(map.frame, e.lat, e.lon); return { x, z, kind: 0 }; }) : [];
+  mapView.marks = own.concat(sharedNotDrivable.map((e) => ({ x: e.x, z: e.z, kind: 0 })), avoidPoints.concat(sharedAvoid).map((a) => ({ x: a.x, z: a.z, kind: 1 })));
+}
+
+// ------------------------------------------------------------- mirrored from the PC (/api/shared) --
+async function pollShared() {
+  let sh = null;
+  try { const r = await fetch('/api/shared', { cache: 'no-store' }); if (r.ok) sh = await r.json(); } catch (e) { return; }
+  applyShared(sh);
+}
+function applyShared(sh) {
+  const a = sharedAction(sh, sharedRev, mirrored);
+  if (!a) return;
+  sharedRev = sh.rev;
+  const ok = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.z);
+  sharedNotDrivable = Array.isArray(sh.notDrivable) ? sh.notDrivable.filter((e) => ok(e) && Number.isFinite(e.wayId)) : [];
+  sharedAvoid = Array.isArray(sh.avoid) ? sh.avoid.filter(ok).map((p) => ({ x: p.x, z: p.z })) : [];
+  applyBlocks();
+  if (a.kind === 'clear') { cancelRoute(); toast('Trip ended on the PC'); return; }
+  if (a.kind === 'none') { rerouteForModeChange(); return; }   // the PC's marked roads may have changed: the trip here avoids them too
+  const t = a.trip;
+  if (!ok(t.dest)) return;
+  const md = ROUTE_MODES.find((m) => m.key === t.mode);
+  if (md && md !== routeMode) setRouteMode(md, false);
+  waypoints = (Array.isArray(t.stops) ? t.stops.filter(ok) : []).map((w) => ({ x: w.x, z: w.z, name: String(w.name || 'Waypoint') }));
+  resume = null;
+  if (a.kind === 'start') {
+    if (hasCarPosition()) computeRoute(t.dest.x, t.dest.z, String(t.dest.name || 'Destination'), { announce: true, keepStops: true });
+    else { hasDest = true; destIsPoi = false; destX = t.dest.x; destZ = t.dest.z; destName = String(t.dest.name || 'Destination'); syncStops(); pendingReroute = true; toast('Trip from the PC: ' + destName); }
+  } else {
+    syncStops();
+    if (hasCarPosition() && hasDest) computeRoute(t.dest.x, t.dest.z, destName, { reroute: true }); else pendingReroute = true;
+  }
+  mirrored = { x: t.dest.x, z: t.dest.z };
+}
+setInterval(pollShared, 2000);
 
 // ------------------------------------------------------------------------------ settings --
 function setRouteMode(md, reroute = true) {

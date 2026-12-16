@@ -104,4 +104,38 @@ public class MapStyleTests
         Assert.False(MapControl.TiltsWhen(hasFix: true, hasMap: true, free: false, dragging: true, planMode: false));
         Assert.False(MapControl.TiltsWhen(hasFix: true, hasMap: true, free: false, dragging: false, planMode: true));
     }
+
+    [Fact]
+    public void Marked_roads_get_a_sign_on_the_map()
+    {
+        Exception? err = null;
+        var t = new Thread(() =>
+        {
+            try
+            {
+                var m = new MapControl { Width = 400, Height = 400, Map = MapData.Load(MapDataTests.WriteSampleMap(MapDataTests.TempDir())) };
+                m.ShowOverview(0, 0);
+                m.Marks = new List<(float X, float Z, byte Kind)> { (0, 0, 0) };
+                Color Pixel(int x, int y)
+                {
+                    m.InvalidateVisual();
+                    m.Measure(new Size(400, 400)); m.Arrange(new Rect(0, 0, 400, 400)); m.UpdateLayout();
+                    var bmp = new RenderTargetBitmap(400, 400, 96, 96, PixelFormats.Pbgra32);
+                    bmp.Render(m);
+                    var px = new byte[4];
+                    bmp.CopyPixels(new Int32Rect(x, y, 1, 1), px, 4, 0);
+                    return Color.FromRgb(px[2], px[1], px[0]);
+                }
+                // not drivable: a red no-entry sign (red ring, white bar across the middle)
+                Assert.Equal(MapControl.NoEntryRed, Pixel(200, 200 + 10));
+                Assert.Equal(Colors.White, Pixel(200, 200));
+                // avoid: an amber sign
+                m.Marks = new List<(float X, float Z, byte Kind)> { (0, 0, 1) };
+                Assert.Equal(MapControl.AvoidAmber, Pixel(200 + 10, 200));
+            }
+            catch (Exception e) { err = e; }
+        });
+        t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join();
+        if (err != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(err).Throw();
+    }
 }
