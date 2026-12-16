@@ -15,7 +15,7 @@ public sealed record UpdateInfo(Version Latest, string Tag, string PageUrl);
 /// </summary>
 public static class UpdateCheck
 {
-    public const string Repo = "johnevansau320/ACEVO-GPS-Win";
+    public const string Repo = "johnevansau320/AC-EVO-GPS-WIN";
     public static string ReleasesPage => "https://github.com/" + Repo + "/releases/latest";
 
     public static Version Current

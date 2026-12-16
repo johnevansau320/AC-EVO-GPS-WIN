@@ -9,7 +9,7 @@ network can show the same satnav.
 
 ## Download and install
 
-1. Download `AcEvoGpsSetup-1.0.0.exe` from [Releases](https://github.com/johnevansau320/ACEVO-GPS-Win/releases).
+1. Download `AcEvoGpsSetup-1.0.0.exe` from [Releases](https://github.com/johnevansau320/AC-EVO-GPS-WIN/releases).
 2. Run it. Windows SmartScreen may warn about an unknown publisher (the installer is not code-signed): click **More info**, then
    **Run anyway**. It installs for your Windows user only, without administrator rights, under
    `%LOCALAPPDATA%\Programs\AC EVO GPS`, with the map included.
@@ -27,10 +27,10 @@ Start AC EVO GPS, then start AC EVO and drive in free roam. The map follows your
 - **OpenStreetMap-style map** with forests, fields, water and buildings, or a **Dark** style (Settings > Map style).
 - **Trips**: waypoints, saved trips, and a planner that works without the game. Trip files (`*.acevotrip`) move freely between the
   Windows app, the Android app and the web app.
-- **Phone, tablet and browser**: the [Android app](https://github.com/johnevansau320/ACEVO-GPS) and the web app connect to this
+- **Phone, tablet and browser**: the [Android app](https://github.com/johnevansau320/AC-EVO-GPS-ANDROID) and the web app connect to this
   app over your network. For the web app open `http://<PC address>:31388/` (the Windows app shows the address) on an iPad or any
   device; on iPad use Share > Add to Home Screen for a full-screen app (Safari / iPadOS 16.4 or later, or a current Chrome, Edge or
-  Firefox).
+  Firefox). A trip started on the PC appears on them within seconds, and roads marked on the PC are avoided there too.
 
 ## Map updates
 
@@ -43,7 +43,7 @@ to the same place). **Install from file…** installs a downloaded `acevo-mapdat
 The game's Eifel is not the real one: some roads in OpenStreetMap are missing or closed in the game. Right-click (or long-press in
 the phone and browser apps) such a road on the map and choose **Not drivable in the game**; routes never use it again. To get it
 fixed for everyone, export the list (Settings > Export, which saves `not-drivable.json`) and attach the file to a new
-[issue](https://github.com/johnevansau320/ACEVO-GPS-Win/issues) with a few words about where it is.
+[issue](https://github.com/johnevansau320/AC-EVO-GPS-WIN/issues) with a few words about where it is.
 
 ## Building from source
 

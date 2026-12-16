@@ -38,12 +38,12 @@ gradle -p android testDebugUnitTest
 ## 3. Publish (only on the owner's word)
 
 ```
-gh repo create johnevansau320/ACEVO-GPS --public --source C:\Users\User\ACEVO-GPS
+gh repo create johnevansau320/AC-EVO-GPS-ANDROID --public --source C:\Users\User\ACEVO-GPS
 git -C C:\Users\User\ACEVO-GPS-Win push origin main
 git -C C:\Users\User\ACEVO-GPS push -u origin main
-gh release create mapdata-<v> out\acevo-mapdata-<v>.zip --repo johnevansau320/ACEVO-GPS-Win --title "Map data <v>"
-gh release create v1.0.0 installer\Output\AcEvoGpsSetup-1.0.0.exe --repo johnevansau320/ACEVO-GPS-Win --title "AC EVO GPS 1.0.0" --notes-file <notes>
-gh release create v1.0.0 acevo-gps-1.0.0.apk --repo johnevansau320/ACEVO-GPS --title "AC EVO GPS for Android 1.0.0" --notes-file <notes>
+gh release create mapdata-<v> out\acevo-mapdata-<v>.zip --repo johnevansau320/AC-EVO-GPS-WIN --title "Map data <v>"
+gh release create v1.0.0 installer\Output\AcEvoGpsSetup-1.0.0.exe --repo johnevansau320/AC-EVO-GPS-WIN --title "AC EVO GPS 1.0.0" --notes-file <notes>
+gh release create v1.0.0 acevo-gps-1.0.0.apk --repo johnevansau320/AC-EVO-GPS-ANDROID --title "AC EVO GPS for Android 1.0.0" --notes-file <notes>
 ```
 
 The `main` branches are the plan branches merged first. Release notes: the "What it does" and install parts of each README.
