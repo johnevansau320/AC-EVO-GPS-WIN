@@ -76,6 +76,12 @@ dotnet run --project tools/AcEvoMapTool -- package --map out/acevomap.bin --osm 
 a manifest, the playable area, the not-drivable list, `calibration.json` when given with `--calibration`, and the attribution.
 See `data/README.md` for the data files.
 
+## Support
+
+Questions, problems or ideas? Use the [contact form](https://johnevansau.com/#contact) and I'll reply by email.
+
+This app is free and stays free. If it's made your drives better and you'd like to say thanks, you can [buy me a coffee](https://buymeacoffee.com/johnevansau320). More apps and mods: [johnevansau.com](https://johnevansau.com).
+
 ## Attribution and licence
 
 Map data © OpenStreetMap contributors, available under the Open Database License (ODbL): https://www.openstreetmap.org/copyright
